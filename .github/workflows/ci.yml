@@ -1,8 +1,13 @@
+name: ci
 on:
-  workflow_dispatch:
-
+  push:
+    branches: [main]
+  pull_request:
 jobs:
-  ci:
-    runs-on: self-hosted
+  test:
+    runs-on: ubuntu-latest
     steps:
-      - run: cargo test
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --all-targets
+      - run: cargo build --release
