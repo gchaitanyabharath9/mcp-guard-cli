@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! `mcp-guard-cli`: a deterministic pre-execution policy gate for MCP `tools/call` requests.
 //!
 //! Decisions depend only on the request bytes and the policy; there is no model call,

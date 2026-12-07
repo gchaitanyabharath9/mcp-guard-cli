@@ -38,15 +38,29 @@ sql:
 
 `cargo test`: 13 integration tests, including 23 adversarial SQL strings (subquery/`EXISTS`/`UNION`/derived-table/`JOIN`/CTE escapes, stacked statements, DML/DDL/`COPY`, dangerous functions, `SELECT INTO`, locking clauses).
 
-`cargo run --release --example bench` (Intel i9-13950HX, 32 GB, Windows 11, rustc 1.97.1, 50,000 iterations after warm-up, in-process):
+`cargo run --release --example bench` (Intel i9-13950HX, 32 GB, Windows 11, rustc 1.97.1; 50,000 iterations after warm-up, in-process; median of 3 runs):
 
 | case | p50 | p95 | p99 |
 | :--- | ---: | ---: | ---: |
-| tool allowlist only | 1.0 µs | 2.0 µs | 2.6 µs |
-| allowed `SELECT` with filter and `ORDER BY` | 12.6 µs | 14.4 µs | 21.4 µs |
-| blocked SQL (subquery escape) | 7.1 µs | 8.3 µs | 15.0 µs |
+| tool allowlist only | 1.1 µs | 1.2 µs | 1.2 µs |
+| allowed `SELECT` with filter and `ORDER BY` | 13.6 µs | 15.0 µs | 31.1 µs |
+| blocked SQL (subquery escape) | 7.8 µs | 8.6 µs | 12.5 µs |
 
-End to end as a separate process (spawn, parse policy, evaluate, exit; PowerShell, n = 200): p50 5.1 ms, p95 5.9 ms, dominated by Windows process creation. The release binary is 4.1 MB. No comparison against other tools is claimed; run the benchmark on your own hardware.
+The release binary is 4.1 MB. The crate has `#![forbid(unsafe_code)]` and 41 transitive dependencies.
+
+### Compared with a Python baseline
+
+`bench/guard_baseline.py` implements comparable rules in idiomatic Python (`sqlglot` for SQL, `hashlib` for the digest; semantics are comparable, not byte-identical). Same three requests, same machine, Python 3.14:
+
+| case | Rust p50 | Python p50 | ratio |
+| :--- | ---: | ---: | ---: |
+| tool allowlist only | 1.1 µs | 2.4 µs | 2.2x |
+| allowed `SELECT` with filter and `ORDER BY` | 13.6 µs | 247 µs | 18x |
+| blocked SQL (subquery escape) | 7.8 µs | 166 µs | 21x |
+
+Process per request (`bench/spawn.py`, 30 runs, includes spawn): Rust p50 10.4 ms / peak RSS 6 MB; Python p50 207 ms / peak RSS 35 MB. Reproduce with `python bench/guard_baseline.py` and `python bench/spawn.py` (needs `pip install sqlglot psutil`).
+
+![Rust gate vs Python baseline](docs/img/post1-fig3-bench.png)
 
 ## Limits
 

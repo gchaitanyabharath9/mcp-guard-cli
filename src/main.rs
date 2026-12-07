@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use mcp_guard_cli::{evaluate, Policy};
 use std::io::Read;
 use std::process::ExitCode;
