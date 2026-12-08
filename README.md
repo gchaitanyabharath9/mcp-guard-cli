@@ -69,6 +69,10 @@ Process per request (`bench/spawn.py`, 30 runs, includes spawn): Rust p50 10.4 m
 - Only the PostgreSQL dialect is parsed. A statement that fails to parse is denied.
 - It does not detect prompt injection in natural language.
 
+## Author
+
+Chaitanya Bharath Gopu ([ORCID 0009-0004-2511-3850](https://orcid.org/0009-0004-2511-3850)). To cite this tool, use [CITATION.cff](CITATION.cff).
+
 ## License
 
 Apache-2.0. © Chaitanya Bharath Gopu.

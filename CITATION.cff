@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+type: software
+title: "mcp-guard-cli"
+abstract: "Rust CLI that inspects Model Context Protocol (MCP) tool calls and redacts PII."
+version: "0.2.0"
+license: Apache-2.0
+repository-code: "https://github.com/gchaitanyabharath9/mcp-guard-cli"
+authors:
+  - family-names: Gopu
+    given-names: Chaitanya Bharath
+    orcid: "https://orcid.org/0009-0004-2511-3850"
