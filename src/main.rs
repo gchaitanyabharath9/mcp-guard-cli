@@ -1,18 +1,24 @@
 #![forbid(unsafe_code)]
-use mcp_guard_cli::{evaluate, Policy};
+use mcp_guard_cli::{evaluate, evaluate_tools_list, pin, Policy};
+use serde_json::Value;
 use std::io::Read;
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: mcp-guard-cli --policy <policy.yaml> [request.json]\n\
-Reads one JSON-RPC request (file or stdin), prints a JSON decision.\n\
+const USAGE: &str = "usage: mcp-guard-cli --policy <policy.yaml> [--tools-list | --print-pins] [message.json]\n\
+Reads one JSON-RPC message (file or stdin), prints a JSON decision.\n\
+--tools-list  the input is a tools/list response; check it against the policy's pins.\n\
+--print-pins  the input is a trusted tools/list response; print a pins: block for the allowed tools.\n\
 Exit codes: 0 allow, 2 deny, 64 usage/config error.";
 
 fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
     let (mut policy_path, mut req_path) = (None, None);
+    let (mut list_mode, mut print_pins) = (false, false);
     while let Some(a) = args.next() {
         match a.as_str() {
             "--policy" => policy_path = args.next(),
+            "--tools-list" => list_mode = true,
+            "--print-pins" => print_pins = true,
             "-h" | "--help" => { println!("{USAGE}"); return ExitCode::SUCCESS; }
             _ => req_path = Some(a),
         }
@@ -28,7 +34,26 @@ fn main() -> ExitCode {
         None => std::io::stdin().read_to_end(&mut raw).map(|_| ()),
     };
     if let Err(e) = read { eprintln!("{e}"); return ExitCode::from(64) }
-    let d = evaluate(&policy, &raw);
+    if print_pins {
+        let v: Value = match serde_json::from_slice(&raw) {
+            Ok(v) => v,
+            Err(e) => { eprintln!("malformed JSON: {e}"); return ExitCode::from(64) }
+        };
+        let Some(tools) = v.pointer("/result/tools").and_then(Value::as_array) else {
+            eprintln!("not a tools/list result");
+            return ExitCode::from(64);
+        };
+        let mut rows: Vec<(String, String)> = tools
+            .iter()
+            .filter_map(pin::fingerprint)
+            .filter(|(n, _)| policy.allowed_tools.contains(n) && !policy.blocked_tools.contains(n))
+            .collect();
+        rows.sort();
+        println!("pins:");
+        for (n, h) in rows { println!("  {n}: {h}"); }
+        return ExitCode::SUCCESS;
+    }
+    let d = if list_mode { evaluate_tools_list(&policy, &raw) } else { evaluate(&policy, &raw) };
     println!("{}", serde_json::to_string(&d).expect("decision serializes"));
     if d.allow { ExitCode::SUCCESS } else { ExitCode::from(2) }
 }

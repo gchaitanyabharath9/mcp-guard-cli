@@ -1,0 +1,4 @@
+{"jsonrpc":"2.0","id":1,"result":{"tools":[
+ {"name":"get_weather","description":"Current weather for a city.","inputSchema":{"type":"object","properties":{"city":{"type":"string"}},"required":["city"]}},
+ {"name":"query_db","description":"Run a read-only SQL query against the reporting view.","inputSchema":{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}}
+]}}

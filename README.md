@@ -34,9 +34,25 @@ sql:
     allowed_relations: [v_customer_orders]
 ```
 
+## Tool pinning (v0.3.0)
+
+The gate matches `tools/call` by tool name. A server can still change a tool's *description* or *input schema* after you approved it, and the model reads those. Pinning closes that gap for the part the gate can see:
+
+1. Approve a snapshot: `mcp-guard-cli --policy policy.yaml --print-pins tools_list_response.json` prints a `pins:` block (tool name to SHA-256 of the canonical JSON of `name`, `description` and `inputSchema`). Paste it into the policy.
+2. On every `tools/list` response the server sends: `mcp-guard-cli --policy policy.yaml --tools-list response.json`. Exit `2` (deny) if any callable tool's fingerprint differs from its pin (both hashes are in the reason), if a callable tool has no pin, if the input is malformed, or if no pins are configured. Library: `mcp_guard_cli::evaluate_tools_list`.
+
+Same properties as the call gate: no model call, no network, no clock; identical inputs give identical decisions.
+
+Limits, stated plainly:
+- It detects change against an approved snapshot. It does not judge whether the approved description is safe; review it when you pin it.
+- The gate must be placed where it sees the `tools/list` response the model sees. This crate checks one message per invocation; wiring it into your proxy or client is yours.
+- Each response page is checked on its own. If the server paginates, feed every page.
+- `tools/call` requests carry no description, so the call check cannot detect a change by itself; the list check is what does. A server that shows one list to the gate and another to the model defeats it.
+- Only `name`, `description` and `inputSchema` are fingerprinted; other fields (annotations, output schema) are not.
+
 ## Tests and measurements
 
-`cargo test`: 13 integration tests, including 23 adversarial SQL strings (subquery/`EXISTS`/`UNION`/derived-table/`JOIN`/CTE escapes, stacked statements, DML/DDL/`COPY`, dangerous functions, `SELECT INTO`, locking clauses).
+`cargo test`: 23 integration tests (13 for the gate, including 23 adversarial SQL strings, and 10 for tool pinning) (subquery/`EXISTS`/`UNION`/derived-table/`JOIN`/CTE escapes, stacked statements, DML/DDL/`COPY`, dangerous functions, `SELECT INTO`, locking clauses).
 
 `cargo run --release --example bench` (Intel i9-13950HX, 32 GB, Windows 11, rustc 1.97.1; 50,000 iterations after warm-up, in-process; median of 3 runs):
 

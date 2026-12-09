@@ -4,6 +4,7 @@
 //! Decisions depend only on the request bytes and the policy; there is no model call,
 //! no network access and no clock. Identical inputs give identical decisions.
 
+pub mod pin;
 pub mod sql;
 
 use serde::{Deserialize, Serialize};
@@ -36,6 +37,9 @@ pub struct Policy {
     pub blocked_tools: HashSet<String>,
     #[serde(default)]
     pub sql: HashMap<String, SqlRule>,
+    /// Approved fingerprints (see `pin::fingerprint`) per tool, checked against `tools/list` results.
+    #[serde(default)]
+    pub pins: HashMap<String, String>,
 }
 
 impl Policy {
@@ -94,4 +98,47 @@ pub fn evaluate(policy: &Policy, raw: &[u8]) -> Decision {
         }
     }
     decide(true, "permitted by policy", tool_s, sha)
+}
+
+/// Check a raw `tools/list` JSON-RPC *response* against the policy's pins. Fails closed:
+/// malformed input, a response that is not a `tools/list` result, an empty pin set, a tool
+/// whose description or schema no longer matches its pin, and a callable tool with no pin
+/// are all denied. Tools the policy would deny anyway are not checked.
+///
+/// Pagination: each response page is checked on its own; the caller must feed every page.
+pub fn evaluate_tools_list(policy: &Policy, raw: &[u8]) -> Decision {
+    let sha = format!("{:x}", Sha256::digest(raw));
+    let v: Value = match serde_json::from_slice(raw) {
+        Ok(v) => v,
+        Err(e) => return decide(false, format!("malformed JSON: {e}"), None, sha),
+    };
+    let Some(tools) = v.pointer("/result/tools").and_then(Value::as_array) else {
+        return decide(false, "not a tools/list result", None, sha);
+    };
+    if policy.pins.is_empty() {
+        return decide(false, "no pins configured", None, sha);
+    }
+    let mut problems: Vec<String> = Vec::new();
+    for t in tools {
+        let Some((name, fp)) = pin::fingerprint(t) else {
+            problems.push("tool entry without a string name".to_string());
+            continue;
+        };
+        if policy.blocked_tools.contains(&name) {
+            continue;
+        }
+        let callable =
+            policy.allowed_tools.contains(&name) || policy.default_action == DefaultAction::Allow;
+        match policy.pins.get(&name) {
+            Some(p) if p.eq_ignore_ascii_case(&fp) => {}
+            Some(p) => problems.push(format!("'{name}' changed since approval (pinned {p}, got {fp})")),
+            None if callable => problems.push(format!("'{name}' is callable but has no pin")),
+            None => {}
+        }
+    }
+    if problems.is_empty() {
+        decide(true, "all callable tools match their pins", None, sha)
+    } else {
+        decide(false, problems.join("; "), None, sha)
+    }
 }
