@@ -2,7 +2,9 @@
 use mcp_guard_cli::{evaluate, Policy};
 use std::time::Instant;
 
-fn pct(v: &[u128], p: f64) -> f64 { v[((v.len() as f64 - 1.0) * p) as usize] as f64 / 1000.0 }
+fn pct(v: &[u128], p: f64) -> f64 {
+    v[((v.len() as f64 - 1.0) * p) as usize] as f64 / 1000.0
+}
 
 fn main() {
     let policy = Policy::from_yaml(include_str!("../policies/example.yaml")).unwrap();
@@ -13,7 +15,9 @@ fn main() {
     ];
     println!("| case | n | p50 us | p95 us | p99 us |\n|---|---|---|---|---|");
     for (name, req) in cases {
-        for _ in 0..2_000 { std::hint::black_box(evaluate(&policy, &req)); }
+        for _ in 0..2_000 {
+            std::hint::black_box(evaluate(&policy, &req));
+        }
         let n = 50_000;
         let mut t = Vec::with_capacity(n);
         for _ in 0..n {
@@ -22,6 +26,11 @@ fn main() {
             t.push(s.elapsed().as_nanos());
         }
         t.sort_unstable();
-        println!("| {name} | {n} | {:.1} | {:.1} | {:.1} |", pct(&t, 0.5), pct(&t, 0.95), pct(&t, 0.99));
+        println!(
+            "| {name} | {n} | {:.1} | {:.1} | {:.1} |",
+            pct(&t, 0.5),
+            pct(&t, 0.95),
+            pct(&t, 0.99)
+        );
     }
 }

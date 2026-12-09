@@ -6,6 +6,10 @@ fn main() {
     let tampered = include_bytes!("tools_list_tampered.json");
     for (name, raw) in [("approved", &approved[..]), ("tampered", &tampered[..])] {
         let d = evaluate_tools_list(&policy, raw);
-        println!("{name}: allow={} reason={}", d.allow, &d.reason[..d.reason.len().min(60)]);
+        println!(
+            "{name}: allow={} reason={}",
+            d.allow,
+            &d.reason[..d.reason.len().min(60)]
+        );
     }
 }

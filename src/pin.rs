@@ -44,8 +44,17 @@ pub fn fingerprint(tool: &Value) -> Option<(String, String)> {
     let mut s = String::new();
     let mut m = serde_json::Map::new();
     m.insert("name".into(), Value::String(name.to_string()));
-    m.insert("description".into(), tool.get("description").cloned().unwrap_or(Value::Null));
-    m.insert("inputSchema".into(), tool.get("inputSchema").cloned().unwrap_or(Value::Null));
+    m.insert(
+        "description".into(),
+        tool.get("description").cloned().unwrap_or(Value::Null),
+    );
+    m.insert(
+        "inputSchema".into(),
+        tool.get("inputSchema").cloned().unwrap_or(Value::Null),
+    );
     canonical(&Value::Object(m), &mut s);
-    Some((name.to_string(), format!("{:x}", Sha256::digest(s.as_bytes()))))
+    Some((
+        name.to_string(),
+        format!("{:x}", Sha256::digest(s.as_bytes())),
+    ))
 }

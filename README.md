@@ -1,5 +1,7 @@
 # mcp-guard-cli
 
+[![ci](https://github.com/gchaitanyabharath9/mcp-guard-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/gchaitanyabharath9/mcp-guard-cli/actions/workflows/ci.yml) [![crates.io](https://img.shields.io/crates/v/mcp-guard-cli.svg)](https://crates.io/crates/mcp-guard-cli) [![license](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+
 A deterministic, pre-execution policy gate for [Model Context Protocol](https://modelcontextprotocol.io/) `tools/call` requests.
 
 Given a policy file and one JSON-RPC request, it prints an allow/deny decision. There is no model call, no network access and no clock, so identical inputs always produce identical decisions. Every decision carries the SHA-256 of the exact request bytes for audit logging.
@@ -9,7 +11,8 @@ Given a policy file and one JSON-RPC request, it prints an allow/deny decision. 
 | Check | Behaviour |
 | :--- | :--- |
 | Tool blocklist / allowlist | `blocked_tools` always wins; `default_action: deny` rejects unlisted tools |
-| Malformed input | invalid JSON, or `tools/call` without `params.name`, is denied |
+| Malformed input | invalid JSON, a JSON value that is not a JSON-RPC object or batch, an empty batch, or `tools/call` without `params.name`, is denied |
+| JSON-RPC batches | an array is checked item by item; one denied item denies the whole batch |
 | SQL arguments (opt-in per tool) | parsed with [`sqlparser`](https://crates.io/crates/sqlparser) (PostgreSQL dialect); exactly one `SELECT`-shaped statement; every relation (including in subqueries, CTEs, joins, `UNION`) must be allowlisted; `SELECT … INTO` and `FOR UPDATE/SHARE` rejected; a list of file/shell/sleep/remote functions (`pg_read_file`, `dblink`, `pg_sleep`, …) rejected |
 | Other JSON-RPC methods | pass through (this gate guards tool execution only) |
 
@@ -34,11 +37,11 @@ sql:
     allowed_relations: [v_customer_orders]
 ```
 
-## Tool pinning (v0.3.0)
+## Tool pinning (v0.3.0; `--pins-file` in v0.3.1)
 
 The gate matches `tools/call` by tool name. A server can still change a tool's *description* or *input schema* after you approved it, and the model reads those. Pinning closes that gap for the part the gate can see:
 
-1. Approve a snapshot: `mcp-guard-cli --policy policy.yaml --print-pins tools_list_response.json` prints a `pins:` block (tool name to SHA-256 of the canonical JSON of `name`, `description` and `inputSchema`). Paste it into the policy.
+1. Approve a snapshot: `mcp-guard-cli --policy policy.yaml --print-pins tools_list_response.json` prints a `pins:` block (tool name to SHA-256 of the canonical JSON of `name`, `description` and `inputSchema`). Paste it into the policy, or save it to its own file and pass `--pins-file pins.yaml` (merged into the policy; a pin that conflicts with one already in the policy, or an unknown key, is a config error, exit `64`).
 2. On every `tools/list` response the server sends: `mcp-guard-cli --policy policy.yaml --tools-list response.json`. Exit `2` (deny) if any callable tool's fingerprint differs from its pin (both hashes are in the reason), if a callable tool has no pin, if the input is malformed, or if no pins are configured. Library: `mcp_guard_cli::evaluate_tools_list`.
 
 Same properties as the call gate: no model call, no network, no clock; identical inputs give identical decisions.
@@ -52,7 +55,7 @@ Limits, stated plainly:
 
 ## Tests and measurements
 
-`cargo test`: 23 integration tests (13 for the gate, including 23 adversarial SQL strings, and 10 for tool pinning) (subquery/`EXISTS`/`UNION`/derived-table/`JOIN`/CTE escapes, stacked statements, DML/DDL/`COPY`, dangerous functions, `SELECT INTO`, locking clauses).
+`cargo test`: 35 tests (13 adversarial gate tests, including 23 adversarial SQL strings; 5 for batches and non-object JSON; 10 for tool pinning; 4 for `--pins-file`; 3 deterministic robustness tests that feed 40,000 random and mutated inputs and a 100,000-level nested array and require no panic and a deny for malformed input; this is not a coverage-guided fuzzer) (subquery/`EXISTS`/`UNION`/derived-table/`JOIN`/CTE escapes, stacked statements, DML/DDL/`COPY`, dangerous functions, `SELECT INTO`, locking clauses).
 
 `cargo run --release --example bench` (Intel i9-13950HX, 32 GB, Windows 11, rustc 1.97.1; 50,000 iterations after warm-up, in-process; median of 3 runs):
 

@@ -42,9 +42,34 @@ pub struct Policy {
     pub pins: HashMap<String, String>,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PinsFile {
+    pins: HashMap<String, String>,
+}
+
 impl Policy {
     pub fn from_yaml(s: &str) -> Result<Self, String> {
         serde_yaml::from_str(s).map_err(|e| format!("invalid policy: {e}"))
+    }
+
+    /// Merge approved fingerprints from a separate `pins:` file (the output of `--print-pins`).
+    /// Fails closed: an unknown key, or a pin that disagrees with one already in the policy, is an error.
+    pub fn merge_pins_yaml(&mut self, s: &str) -> Result<(), String> {
+        let f: PinsFile = serde_yaml::from_str(s).map_err(|e| format!("invalid pins file: {e}"))?;
+        for (name, hash) in f.pins {
+            match self.pins.get(&name) {
+                Some(existing) if *existing != hash => {
+                    return Err(format!(
+                        "pin for '{name}' conflicts with the one in the policy"
+                    ));
+                }
+                _ => {
+                    self.pins.insert(name, hash);
+                }
+            }
+        }
+        Ok(())
     }
 }
 
@@ -58,17 +83,49 @@ pub struct Decision {
 }
 
 fn decide(allow: bool, reason: impl Into<String>, tool: Option<String>, sha: String) -> Decision {
-    Decision { allow, reason: reason.into(), tool, request_sha256: sha }
+    Decision {
+        allow,
+        reason: reason.into(),
+        tool,
+        request_sha256: sha,
+    }
 }
 
 /// Evaluate one raw JSON-RPC request. Non-`tools/call` methods pass through
 /// (this gate only guards tool execution).
 pub fn evaluate(policy: &Policy, raw: &[u8]) -> Decision {
     let sha = format!("{:x}", Sha256::digest(raw));
-    let req: Value = match serde_json::from_slice(raw) {
+    let parsed: Value = match serde_json::from_slice(raw) {
         Ok(v) => v,
         Err(e) => return decide(false, format!("malformed JSON: {e}"), None, sha),
     };
+    match &parsed {
+        // JSON-RPC batch: every item must be allowed. An empty batch is invalid.
+        Value::Array(items) => {
+            if items.is_empty() {
+                return decide(false, "empty JSON-RPC batch", None, sha);
+            }
+            for (i, item) in items.iter().enumerate() {
+                let d = evaluate_one(policy, item, sha.clone());
+                if !d.allow {
+                    return decide(false, format!("batch item {i}: {}", d.reason), d.tool, sha);
+                }
+            }
+            decide(
+                true,
+                format!("batch of {}: all items allowed", items.len()),
+                None,
+                sha,
+            )
+        }
+        other => evaluate_one(policy, other, sha),
+    }
+}
+
+fn evaluate_one(policy: &Policy, req: &Value, sha: String) -> Decision {
+    if !req.is_object() {
+        return decide(false, "not a JSON-RPC message object", None, sha);
+    }
     if req.get("method").and_then(Value::as_str) != Some("tools/call") {
         return decide(true, "not a tools/call request", None, sha);
     }
@@ -82,7 +139,12 @@ pub fn evaluate(policy: &Policy, raw: &[u8]) -> Decision {
     }
     let listed = policy.allowed_tools.contains(tool);
     if !listed && policy.default_action == DefaultAction::Deny {
-        return decide(false, "tool is not on the allowlist (default deny)", tool_s, sha);
+        return decide(
+            false,
+            "tool is not on the allowlist (default deny)",
+            tool_s,
+            sha,
+        );
     }
 
     if let Some(rule) = policy.sql.get(tool) {
@@ -91,7 +153,12 @@ pub fn evaluate(policy: &Policy, raw: &[u8]) -> Decision {
             .and_then(|a| a.get(&rule.argument))
             .and_then(Value::as_str);
         let Some(sql) = sql else {
-            return decide(false, format!("missing SQL argument '{}'", rule.argument), tool_s, sha);
+            return decide(
+                false,
+                format!("missing SQL argument '{}'", rule.argument),
+                tool_s,
+                sha,
+            );
         };
         if let Err(why) = sql::validate_read_only_sql(sql, &rule.allowed_relations) {
             return decide(false, why, tool_s, sha);
@@ -131,7 +198,9 @@ pub fn evaluate_tools_list(policy: &Policy, raw: &[u8]) -> Decision {
             policy.allowed_tools.contains(&name) || policy.default_action == DefaultAction::Allow;
         match policy.pins.get(&name) {
             Some(p) if p.eq_ignore_ascii_case(&fp) => {}
-            Some(p) => problems.push(format!("'{name}' changed since approval (pinned {p}, got {fp})")),
+            Some(p) => problems.push(format!(
+                "'{name}' changed since approval (pinned {p}, got {fp})"
+            )),
             None if callable => problems.push(format!("'{name}' is callable but has no pin")),
             None => {}
         }
