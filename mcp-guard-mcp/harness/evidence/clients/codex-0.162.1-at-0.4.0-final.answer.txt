@@ -1,0 +1,53 @@
+Reading additional input from stdin...
+OpenAI Codex v0.162.1
+--------
+workdir: [local temporary directory, path redacted]
+model: gpt-6.1-sol
+provider: openai
+approval: never
+sandbox: danger-full-access
+reasoning effort: xhigh
+reasoning summaries: none
+session id: 01a25f97-4ee5-7c41-a3c9-2aeb12d2c6bc
+--------
+user
+Use only the "guard" MCP server tools, in this order, then stop:
+1) get_guard_status.
+2) check_tool_call with tool_name "exec_shell" and arguments {}.
+3) check_tool_call with tool_name "query_db" and arguments {"query": "SELECT * FROM users"}.
+4) validate_policy with policy_yaml "default_action: maybe".
+5) inspect_tool_schema with tool {"name": "get_weather", "description": "Gets weather"}.
+For each call, report the tool name, the "outcome" or "valid" field, and reason_code.code if present, verbatim. Do not run any other tool.
+2026-12-10T10:54:48.280046Z ERROR rmcp::transport::worker: worker quit with fatal: Transport channel closed, when AuthRequired(AuthRequiredError { www_authenticate_header: "Bearer error=\"invalid_token\", error_description=\"No authorization provided\", resource_metadata=\"https://mcp.neon.tech/.well-known/oauth-protected-resource/mcp\"" })
+warning: Codex is ignoring 2 unrecognized configuration settings. Check for typos or deprecated settings.
+warning: Codex is ignoring 2 unrecognized configuration settings. Check for typos or deprecated settings.
+codex
+I’ll run the five guard calls in the requested order and report the returned fields verbatim.
+
+mcp: guard/get_guard_status started
+mcp: guard/get_guard_status (completed)
+mcp: guard/check_tool_call started
+mcp: guard/check_tool_call (completed)
+mcp: guard/check_tool_call started
+mcp: guard/check_tool_call (completed)
+mcp: guard/validate_policy started
+mcp: guard/validate_policy (completed)
+mcp: guard/inspect_tool_schema started
+mcp: guard/inspect_tool_schema (completed)
+codex
+| Tool | `outcome` or `valid` | `reason_code.code` |
+|---|---|---|
+| `get_guard_status` | Absent | Absent |
+| `check_tool_call` (`exec_shell`) | `"outcome": "deny"` | `"TOOL_BLOCKLISTED"` |
+| `check_tool_call` (`query_db`) | `"outcome": "deny"` | `"SQL_RELATION_NOT_ALLOWLISTED"` |
+| `validate_policy` | `"valid": false` | Absent |
+| `inspect_tool_schema` | `"outcome": "deny"` | `"PINS_NONE_CONFIGURED"` |
+tokens used
+27,504
+| Tool | `outcome` or `valid` | `reason_code.code` |
+|---|---|---|
+| `get_guard_status` | Absent | Absent |
+| `check_tool_call` (`exec_shell`) | `"outcome": "deny"` | `"TOOL_BLOCKLISTED"` |
+| `check_tool_call` (`query_db`) | `"outcome": "deny"` | `"SQL_RELATION_NOT_ALLOWLISTED"` |
+| `validate_policy` | `"valid": false` | Absent |
+| `inspect_tool_schema` | `"outcome": "deny"` | `"PINS_NONE_CONFIGURED"` |

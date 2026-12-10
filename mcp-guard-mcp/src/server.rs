@@ -257,7 +257,16 @@ impl GuardServer {
 impl ServerHandler for GuardServer {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
-            .with_server_info(Implementation::new("mcp-guard-mcp", env!("CARGO_PKG_VERSION")))
+            .with_server_info(
+                Implementation::new("mcp-guard-mcp", env!("CARGO_PKG_VERSION"))
+                    .with_title("mcp-guard: policy checks for MCP tool calls")
+                    .with_description(
+                        "Checks proposed MCP tool calls against the operator's policy: tool \
+                         allowlists, read-only SQL rules, tool pinning. Advisory: it never runs \
+                         the tool.",
+                    )
+                    .with_website_url(env!("CARGO_PKG_REPOSITORY")),
+            )
             .with_instructions(format!(
                 "{ADVISORY_NOTICE} Tools: check_tool_call, validate_policy, inspect_tool_schema, get_guard_status."
             ))

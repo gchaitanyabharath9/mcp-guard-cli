@@ -127,6 +127,16 @@ fn lifecycle_discovery_call_and_clean_exit() {
     let r = s.init("2025-06-18");
     assert_eq!(r["result"]["protocolVersion"], "2025-06-18");
     assert_eq!(r["result"]["serverInfo"]["name"], "mcp-guard-mcp");
+    let info = &r["result"]["serverInfo"];
+    assert_eq!(info["title"], "mcp-guard: policy checks for MCP tool calls");
+    assert!(info["description"]
+        .as_str()
+        .unwrap()
+        .contains("never runs the tool"));
+    assert_eq!(
+        info["websiteUrl"],
+        "https://github.com/gchaitanyabharath9/mcp-guard-cli"
+    );
     let caps = r["result"]["capabilities"].as_object().unwrap();
     assert_eq!(
         caps.keys().collect::<Vec<_>>(),

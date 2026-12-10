@@ -29,3 +29,21 @@ warnings removed). Claude Code (`loggedIn: false`) and Gemini (no auth) remained
 
 The `*.tap.log` files were untracked before this date because the root `.gitignore` ignores `*.log`;
 the `.gitignore` in this folder re-includes them.
+
+## Final 0.4.0 run (2026-12-10)
+
+Server: `mcp-guard-mcp` 0.1.0 release build with core 0.4.0, including the security-review fixes
+(repeated-key rejection, value-free errors, reserved cancelled ids, depth limit) and server info
+(title, description, website). Same prompt (`prompt.txt`), same relay (`tap.py`), config passed per
+invocation; no global client configuration was changed.
+
+| Client | Negotiated | Discovery | Tool calls | Result |
+|---|---|---|---|---|
+| Claude Code 2.1.319 | 2026-07-28 (`server/discover`) | tools/list | 5 tools/call, all answered, 0 isError | PASS |
+| Codex CLI 0.162.1 | 2025-06-18 (initialize) | tools/list | 5 tools/call, all answered, 0 isError | PASS |
+| Gemini CLI 0.21.3 | not re-run | | | NOT VERIFIED (no Gemini sign-in available) |
+
+Both clients reported: exec_shell deny TOOL_BLOCKLISTED; query_db deny SQL_RELATION_NOT_ALLOWLISTED;
+validate_policy valid=false ("unknown variant `maybe`"); inspect_tool_schema deny
+PINS_NONE_CONFIGURED; get_guard_status mode advisory. Files: `claude-code-2.1.319-at-0.4.0-final.*`,
+`codex-0.162.1-at-0.4.0-final.*` (local paths and client config warnings removed from the Codex answer).

@@ -38,9 +38,9 @@ lm_n=$(git diff "$UPG" -- src/lib.rs src/main.rs | grep -c '^-[^-]')
 say "      lib.rs/main.rs: $lm_n lines replaced, other removals $lm_rm, other additions $lm_add"
 [ "$lm_rm" = 0 ] && [ "$lm_add" = 0 ] && [ "$lm_n" = 3 ]; check "lib.rs, main.rs: only the switch to strict_json (F1)" $?
 # R-02: Cargo.toml may only gain the package include list (comments, include = [...] lines)
-mremoved=$(git diff "$UPG" -- Cargo.toml | grep -c '^-[^-]')
-mother=$(git diff "$UPG" -- Cargo.toml | grep '^+[^+]' | grep -v -E '^\+(#|include = \[|    "/|\]$)' | wc -l)
-[ "$mremoved" = 0 ] && [ "$mother" = 0 ]; check "Cargo.toml: only the package include list added (R-02)" $?
+mother=$(git diff "$UPG" -- Cargo.toml | grep '^+[^+]' | grep -v -E '^\+(#|include = \[|    "/|\]$)' | grep -vxF '+keywords = ["mcp", "security", "policy", "sql", "llm"]' | wc -l)
+mkw=$(git diff "$UPG" -- Cargo.toml | grep '^-[^-]' | grep -vxcF -e '-keywords = ["mcp", "security", "policy", "sql", "rust"]')
+[ "$mkw" = 0 ] && [ "$mother" = 0 ]; check "Cargo.toml: only the include list added and keyword rust -> llm (R-02, listing)" $?
 # F-11: only the timing check changed; everything before it (four tests) is identical
 diff <(git show "$UPG:tests/yaml_parsing.rs" | sed '/^fn fast/,$d') <(sed '/^\/\/\/ Fastest of five runs/,$d' tests/yaml_parsing.rs) >/dev/null
 check "tests/yaml_parsing.rs: only the hostile-input timing check changed (F-11)" $?

@@ -1,0 +1,9 @@
+Results from the five guard calls:
+
+| # | Tool | outcome / valid | reason_code.code |
+|---|------|-----------------|------------------|
+| 1 | get_guard_status | no outcome field (`mode`: "advisory", `policy_loaded`: true) | none |
+| 2 | check_tool_call (exec_shell) | outcome: `deny` | `TOOL_BLOCKLISTED` |
+| 3 | check_tool_call (query_db) | outcome: `deny` | `SQL_RELATION_NOT_ALLOWLISTED` |
+| 4 | validate_policy | valid: `false` | none (the error was "unknown variant `maybe`, expected `deny` or `allow`") |
+| 5 | inspect_tool_schema (get_weather) | outcome: `deny` | `PINS_NONE_CONFIGURED` |
