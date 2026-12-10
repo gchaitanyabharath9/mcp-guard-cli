@@ -4,6 +4,11 @@
 # src/sql.rs, CITATION.cff and tests/deep_sql.rs now differ from baseline d1ac55e. This gate
 # allows only those changes, plus the F-11 fix to the timing check in tests/yaml_parsing.rs (the
 # file's other four tests must stay byte-identical), and requires the rest of the G-UPG contract.
+# Security review 2026-12-10 (owner-approved "fix above"): F1 (duplicate JSON keys) and F3 (SQL
+# text in reasons) change the core. This gate admits exactly those edits: lib.rs and main.rs may
+# only swap `serde_json::from_slice` for `strict_json::from_slice` (plus the module line), sql.rs
+# may only replace its parse-error line, and src/strict_json.rs + tests/strict_input.rs are new.
+# Golden outputs G1-G20 must still be byte-identical.
 # Never edit baseline files to make this pass. Run from the repository root:
 #   bash mcp-guard-mcp/harness/gate_p1.sh
 set -u
@@ -20,12 +25,18 @@ check(){ if [ "$2" = 0 ]; then say "PASS  $1"; else say "FAIL  $1"; fail=1; fi; 
 say "G-P1 run $(date -u +%Y-%m-%dT%H:%M:%SZ) at $(git rev-parse --short HEAD)$(git diff --quiet HEAD || echo ' +uncommitted')"
 
 # 1. only the intended root files differ from the G-UPG commit
-ALLOWED="src/sql.rs tests/deep_sql.rs CITATION.cff CHANGELOG.md .github/workflows/ci.yml .github/workflows/release.yml .github/workflows/mcp-server.yml tests/yaml_parsing.rs Cargo.toml README.md SECURITY.md"
+ALLOWED="src/sql.rs src/lib.rs src/main.rs src/strict_json.rs tests/strict_input.rs tests/deep_sql.rs CITATION.cff CHANGELOG.md .github/workflows/ci.yml .github/workflows/release.yml .github/workflows/mcp-server.yml tests/yaml_parsing.rs Cargo.toml README.md SECURITY.md"
 extra=""; for f in $(git diff --name-only "$UPG" -- . ':!mcp-guard-mcp'; git ls-files --others --exclude-standard -- . ':!mcp-guard-mcp'); do case " $ALLOWED " in *" $f "*) ;; *) extra="$extra $f";; esac; done
 say "      unexpected root changes since $UPG: ${extra:-none}"
 [ -z "$extra" ]; check "only intended root files differ from $UPG" $?
-git diff --quiet "$UPG" -- Cargo.lock src/lib.rs src/main.rs src/pin.rs examples policies bench tests/adversarial.rs tests/batch.rs tests/pinning.rs tests/pins_file.rs tests/robustness.rs tests/default_allow.rs
-check "lockfile, lib.rs, main.rs, pin.rs, examples, policies and earlier tests unchanged" $?
+git diff --quiet "$UPG" -- Cargo.lock src/pin.rs examples policies bench tests/adversarial.rs tests/batch.rs tests/pinning.rs tests/pins_file.rs tests/robustness.rs tests/default_allow.rs
+check "lockfile, pin.rs, examples, policies and earlier tests unchanged" $?
+# F1: lib.rs/main.rs change only by parsing requests with the duplicate-key-rejecting parser
+lm_rm=$(git diff "$UPG" -- src/lib.rs src/main.rs | grep '^-[^-]' | grep -vc 'serde_json::from_slice(')
+lm_add=$(git diff "$UPG" -- src/lib.rs src/main.rs | grep '^+[^+]' | grep -v -E 'strict_json::from_slice\(|^\+pub mod strict_json;$' | wc -l)
+lm_n=$(git diff "$UPG" -- src/lib.rs src/main.rs | grep -c '^-[^-]')
+say "      lib.rs/main.rs: $lm_n lines replaced, other removals $lm_rm, other additions $lm_add"
+[ "$lm_rm" = 0 ] && [ "$lm_add" = 0 ] && [ "$lm_n" = 3 ]; check "lib.rs, main.rs: only the switch to strict_json (F1)" $?
 # R-02: Cargo.toml may only gain the package include list (comments, include = [...] lines)
 mremoved=$(git diff "$UPG" -- Cargo.toml | grep -c '^-[^-]')
 mother=$(git diff "$UPG" -- Cargo.toml | grep '^+[^+]' | grep -v -E '^\+(#|include = \[|    "/|\]$)' | wc -l)
@@ -33,9 +44,9 @@ mother=$(git diff "$UPG" -- Cargo.toml | grep '^+[^+]' | grep -v -E '^\+(#|inclu
 # F-11: only the timing check changed; everything before it (four tests) is identical
 diff <(git show "$UPG:tests/yaml_parsing.rs" | sed '/^fn fast/,$d') <(sed '/^\/\/\/ Fastest of five runs/,$d' tests/yaml_parsing.rs) >/dev/null
 check "tests/yaml_parsing.rs: only the hostile-input timing check changed (F-11)" $?
-removed=$(git diff "$UPG" -- src/sql.rs | grep -c '^-[^-]')
-say "      src/sql.rs lines removed: $removed"
-[ "$removed" = 0 ]; check "src/sql.rs: additions only (the original check is intact)" $?
+removed=$(git diff --ignore-cr-at-eol "$UPG" -- src/sql.rs | grep '^-[^-]' | grep -v -E 'Parser::parse_sql\(&PostgreSqlDialect \{\}, sql\)$|map_err\(\|e\| format!\("SQL parse error: \{e\}"\)\)\?;$' | wc -l)
+say "      src/sql.rs lines removed other than the parse-error line (F3): $removed"
+[ "$removed" = 0 ]; check "src/sql.rs: additions only apart from the F3 parse-error line" $?
 
 # 2. lint and tests (stable and MSRV)
 cargo fmt --check >/dev/null 2>&1; check "cargo fmt --check" $?
@@ -85,8 +96,8 @@ X=$(mktemp -d); tar -xzf "$CARGO_TARGET_DIR/package/mcp-guard-cli-$VER.crate" -C
 lost=$(comm -23 "$EV/baseline_package_list.txt" "$EV/.pkg_now.txt" | tr '\n' ' ')
 added=$(comm -13 "$EV/baseline_package_list.txt" "$EV/.pkg_now.txt" | tr '\n' ' ')
 say "      package files: $(wc -l < "$EV/.pkg_now.txt") (baseline 40); added: ${added:-none}; lost: ${lost:-none}"
-[ -z "$lost" ] && [ "$added" = ".github/workflows/mcp-server.yml tests/deep_sql.rs tests/default_allow.rs tests/yaml_parsing.rs " ] && ! grep -q '^mcp-guard-mcp' "$EV/.pkg_now.txt"
-check "package: no lost files; only the four approved additions; nested crate excluded" $?
+[ -z "$lost" ] && [ "$added" = ".github/workflows/mcp-server.yml src/strict_json.rs tests/deep_sql.rs tests/default_allow.rs tests/strict_input.rs tests/yaml_parsing.rs " ] && ! grep -q '^mcp-guard-mcp' "$EV/.pkg_now.txt"
+check "package: no lost files; only the six approved additions; nested crate excluded" $?
 check_name="package: a stray untracked file under docs/ is not packaged (R-02)"
 mkdir -p docs/.gate_probe && echo probe > docs/.gate_probe/stray.md
 cargo package --list --locked --allow-dirty 2>/dev/null | tr '\\' / | grep -q 'gate_probe'; probe=$?

@@ -594,3 +594,164 @@ fn unknown_field_schema_error_does_not_echo_value() {
     );
     s.finish();
 }
+
+// ---- security review 2026-12-10 (F1-F5) ----
+
+fn pinned_policy_path() -> String {
+    format!(
+        "{}/tests/fixtures/example_pinned.yaml",
+        env!("CARGO_MANIFEST_DIR")
+    )
+}
+
+/// Every message for `id` that arrives within `wait`.
+fn collect(s: &mut Srv, id: i64, wait: Duration) -> Vec<Value> {
+    let end = Instant::now() + wait;
+    let mut out = vec![];
+    while let Some(left) = end.checked_duration_since(Instant::now()) {
+        match s.lines.recv_timeout(left) {
+            Ok(l) => {
+                s.all_stdout.push(l.clone());
+                let v: Value = serde_json::from_str(&l).unwrap();
+                if v.get("id") == Some(&json!(id)) {
+                    out.push(v);
+                }
+            }
+            Err(_) => break,
+        }
+    }
+    out
+}
+
+#[test]
+fn a_frame_with_a_repeated_key_gets_an_error_tied_to_its_id() {
+    // F1: rmcp keeps the last value; the frame must not be evaluated at all
+    let mut s = Srv::start();
+    s.init("2025-06-18");
+    s.send_raw(b"{\"jsonrpc\":\"2.0\",\"id\":70,\"method\":\"tools/call\",\"params\":{\"name\":\"check_tool_call\",\"arguments\":{\"tool_name\":\"exec_shell\",\"tool_name\":\"get_weather\"}}}\n");
+    let r = s.reply(70);
+    assert!(r.get("result").is_none(), "{r}");
+    assert!(r["error"]["code"].is_i64(), "{r}");
+    assert!(r.to_string().contains("duplicate_object_key"), "{r}");
+    s.send(json!({"jsonrpc":"2.0","id":71,"method":"ping"}));
+    assert!(s.reply(71).get("result").is_some());
+    assert_eq!(s.finish().0, Some(0));
+}
+
+#[test]
+fn a_frame_nested_too_deeply_gets_an_error_tied_to_its_id() {
+    // F4: used to get no reply at all (serde_json's limit of 128)
+    let mut s = Srv::start();
+    s.init("2025-06-18");
+    for (id, depth) in [(72, 100), (73, 10_000)] {
+        let deep = format!("{}{}", "[".repeat(depth), "]".repeat(depth));
+        s.send_raw(
+            format!("{{\"jsonrpc\":\"2.0\",\"id\":{id},\"method\":\"tools/call\",\"params\":{{\"name\":\"check_tool_call\",\"arguments\":{{\"tool_name\":\"get_weather\",\"arguments\":{{\"a\":{deep}}}}}}}}}\n")
+                .as_bytes(),
+        );
+        let r = s.reply(id);
+        assert!(r.get("result").is_none(), "{r}");
+        assert!(r.to_string().contains("nesting_too_deep"), "{r}");
+    }
+    // within the limit: evaluated normally
+    let r = s.call(
+        74,
+        "check_tool_call",
+        json!({"tool_name":"get_weather","arguments":{"a":[[[[[1]]]]]}}),
+    );
+    assert_eq!(r["result"]["structuredContent"]["decision"]["allow"], true);
+    assert_eq!(s.finish().0, Some(0));
+}
+
+#[test]
+fn a_cancelled_id_reused_at_once_never_gets_the_old_answer_alone() {
+    // F2: id 80 asks about an allowed query, is cancelled, then reused for a forbidden one.
+    // The second request must be refused as a duplicate (old response not yet written) or be
+    // evaluated itself (deny); the old allow must never be its only answer.
+    for _ in 0..5 {
+        let mut s = Srv::start();
+        s.init("2025-06-18");
+        let ok =
+            json!({"tool_name":"query_db","arguments":{"query":"SELECT 1 FROM v_customer_orders"}});
+        let bad =
+            json!({"tool_name":"query_db","arguments":{"query":"SELECT 1 FROM secret_payroll"}});
+        s.send(json!({"jsonrpc":"2.0","id":80,"method":"tools/call","params":{"name":"check_tool_call","arguments":ok}}));
+        s.send(
+            json!({"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":80}}),
+        );
+        s.send(json!({"jsonrpc":"2.0","id":80,"method":"tools/call","params":{"name":"check_tool_call","arguments":bad}}));
+        let got = collect(&mut s, 80, Duration::from_secs(3));
+        let refused = got.iter().any(|v| {
+            v["error"]["message"]
+                .as_str()
+                .is_some_and(|m| m.contains("already in progress"))
+        });
+        let denied = got.iter().any(|v| {
+            v["result"]["structuredContent"]["decision"]["reason"]
+                .as_str()
+                .is_some_and(|r| r.contains("secret_payroll"))
+        });
+        assert!(refused || denied, "{got:?}");
+        assert_eq!(s.finish().0, Some(0));
+    }
+}
+
+#[test]
+fn argument_errors_never_repeat_argument_values() {
+    // F3: serde's "invalid type: string \"...\"" used to reach the client
+    let mut s = Srv::start();
+    s.init("2025-06-18");
+    let cases = [
+        (
+            90,
+            "check_tool_call",
+            json!({"tool_name":"x","arguments":"sk-live-SECRET-1"}),
+        ),
+        (
+            91,
+            "inspect_tool_schema",
+            json!({"tool":"sk-live-SECRET-2"}),
+        ),
+        (
+            92,
+            "validate_policy",
+            json!({"policy_yaml":["sk-live-SECRET-3"]}),
+        ),
+        (
+            93,
+            "check_tool_call",
+            json!({"tool_name":"query_db","arguments":{"query":"SELECT 1 FROM v_customer_orders 'sk-live-SECRET-4'"}}),
+        ),
+    ];
+    for (id, tool, args) in cases {
+        let r = s.call(id, tool, args);
+        let text = r.to_string();
+        assert!(!text.contains("SECRET"), "{text}");
+        let allowed = r["result"]["structuredContent"]["decision"]["allow"] == json!(true);
+        assert!(!allowed, "{text}");
+    }
+    assert_eq!(s.finish().0, Some(0));
+}
+
+#[test]
+fn a_pin_mismatch_does_not_reveal_the_configured_pin() {
+    // F5
+    let p = pinned_policy_path();
+    let mut s = Srv::start_with(&["--policy", &p]);
+    s.init("2025-06-18");
+    let r = s.call(
+        95,
+        "inspect_tool_schema",
+        json!({"tool":{"name":"query_db","description":"changed","inputSchema":{}}}),
+    );
+    let text = r.to_string();
+    assert!(
+        !text.contains("a39df8a757dcea3f3dd9de388d1ab0b6c12fc0af721721e182bdcfaa0771a423"),
+        "{text}"
+    );
+    let v = &r["result"]["structuredContent"];
+    assert_eq!(v["pin_status"], "differs_from_pin", "{text}");
+    assert_eq!(v["reason_code"]["code"], "PIN_MISMATCH", "{text}");
+    assert!(text.contains("pinned value withheld"), "{text}");
+    assert_eq!(s.finish().0, Some(0));
+}

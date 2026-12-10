@@ -82,6 +82,7 @@ fn main() -> ExitCode {
             tokio::io::stdin(),
             limits::MAX_FRAME_VALUES,
             limits::MAX_FRAME_BYTES,
+            limits::MAX_FRAME_DEPTH,
         );
         let transport = AsyncRwTransport::new(stdin, tokio::io::stdout())
             .with_max_line_length(limits::MAX_FRAME_BYTES);

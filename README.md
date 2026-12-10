@@ -55,7 +55,7 @@ Limits, stated plainly:
 
 ## Tests and measurements
 
-`cargo test`: 47 tests. The 35 carried over from 0.3.x are: 13 adversarial gate tests, including 23 adversarial SQL strings; 5 for batches and non-object JSON; 10 for tool pinning; 4 for `--pins-file`; 3 deterministic robustness tests that feed 40,000 random and mutated inputs and a 100,000-level nested array and require no panic and a deny for malformed input; this is not a coverage-guided fuzzer) (subquery/`EXISTS`/`UNION`/derived-table/`JOIN`/CTE escapes, stacked statements, DML/DDL/`COPY`, dangerous functions, `SELECT INTO`, locking clauses). Added in 0.4.0: 3 for the default-allow mode, 5 for YAML parsing (malformed and hostile policies, merge keys, accepted shapes, pins files) and 4 for long SQL operator chains (no stack overflow; SQL over 1 MiB denied).
+`cargo test`: 52 tests. The 35 carried over from 0.3.x are: 13 adversarial gate tests, including 23 adversarial SQL strings; 5 for batches and non-object JSON; 10 for tool pinning; 4 for `--pins-file`; 3 deterministic robustness tests that feed 40,000 random and mutated inputs and a 100,000-level nested array and require no panic and a deny for malformed input; this is not a coverage-guided fuzzer) (subquery/`EXISTS`/`UNION`/derived-table/`JOIN`/CTE escapes, stacked statements, DML/DDL/`COPY`, dangerous functions, `SELECT INTO`, locking clauses). Added in 0.4.0: 3 for the default-allow mode, 5 for YAML parsing (malformed and hostile policies, merge keys, accepted shapes, pins files) and 4 for long SQL operator chains (no stack overflow; SQL over 1 MiB denied). After the 2026-12-10 security review: 5 for strict input (a repeated JSON key anywhere in a request or `tools/list` response is denied; SQL parse errors give the position, never the SQL text).
 
 `cargo run --release --example bench` (Intel i9-13950HX, 32 GB, Windows 11, rustc 1.97.1; 50,000 iterations after warm-up, in-process; median of 3 runs):
 
@@ -65,7 +65,7 @@ Limits, stated plainly:
 | allowed `SELECT` with filter and `ORDER BY` | 13.6 µs | 15.0 µs | 31.1 µs |
 | blocked SQL (subquery escape) | 7.8 µs | 8.6 µs | 12.5 µs |
 
-The release binary is 5,191,680 bytes (about 5.2 MB; Windows x86_64, 0.4.0). The crate has `#![forbid(unsafe_code)]` and 5 direct dependencies. Counting distinct crates (name and version, excluding this crate) with `cargo tree -e normal,build`, 49 to 52 are compiled on a given platform (Windows 52, Linux 50, macOS arm64 49; 52 across all platforms); 41 to 44 of them are normal dependencies, the rest build-time only. The benchmark tables in this section, including the Python comparison and the per-process figures below, were measured on 0.3.x.
+The release binary is 5,189,632 bytes (about 5.2 MB; Windows x86_64, 0.4.0). The crate has `#![forbid(unsafe_code)]` and 5 direct dependencies. Counting distinct crates (name and version, excluding this crate) with `cargo tree -e normal,build`, 49 to 52 are compiled on a given platform (Windows 52, Linux 50, macOS arm64 49; 52 across all platforms); 41 to 44 of them are normal dependencies, the rest build-time only. The benchmark tables in this section, including the Python comparison and the per-process figures below, were measured on 0.3.x.
 
 ### Compared with a Python baseline
 

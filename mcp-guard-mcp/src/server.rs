@@ -10,9 +10,9 @@ use rmcp::{
     tool, tool_handler, tool_router, ServerHandler,
 };
 use schemars::JsonSchema;
-use serde::Deserialize;
+use serde::{de::DeserializeOwned, Deserialize, Deserializer};
 use serde_json::{Map, Value};
-use std::sync::Arc;
+use std::{borrow::Cow, sync::Arc};
 use tokio::sync::Semaphore;
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -45,6 +45,64 @@ pub struct ValidatePolicyArgs {
 pub struct InspectToolSchemaArgs {
     /// One tool entry as it appears in a tools/list result: name, description, inputSchema.
     pub tool: Map<String, Value>,
+}
+
+/// Tool arguments with an error message that never contains argument values.
+///
+/// serde's messages quote the offending value ("invalid type: string \"...\""), and rmcp
+/// returns them to the client, which would echo a secret passed in the wrong field (security
+/// review F3). The JSON schema is exactly `T`'s.
+pub struct Strict<T>(pub T);
+
+impl<'de, T: DeserializeOwned + Named> Deserialize<'de> for Strict<T> {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let v = Value::deserialize(d)?;
+        serde_json::from_value(v).map(Strict).map_err(|e| {
+            let m = e.to_string();
+            // "missing field `x`" names one of our own fields; the other messages may quote
+            // client keys or values, so only their kind is reported
+            let kind = if m.starts_with("missing field `") {
+                m.split(',').next().unwrap_or("missing field").to_string()
+            } else if m.starts_with("unknown field") {
+                "unknown field".to_string()
+            } else {
+                "a field has the wrong type".to_string()
+            };
+            serde::de::Error::custom(format!(
+                "arguments for {}: {kind}; see the tool's input schema (values are not repeated)",
+                T::TOOL
+            ))
+        })
+    }
+}
+
+impl<T: JsonSchema> JsonSchema for Strict<T> {
+    fn schema_name() -> Cow<'static, str> {
+        T::schema_name()
+    }
+    fn schema_id() -> Cow<'static, str> {
+        T::schema_id()
+    }
+    fn json_schema(g: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        T::json_schema(g)
+    }
+    fn inline_schema() -> bool {
+        T::inline_schema()
+    }
+}
+
+/// The tool a parameter type belongs to, for error messages.
+pub trait Named {
+    const TOOL: &'static str;
+}
+impl Named for CheckToolCallArgs {
+    const TOOL: &'static str = "check_tool_call";
+}
+impl Named for ValidatePolicyArgs {
+    const TOOL: &'static str = "validate_policy";
+}
+impl Named for InspectToolSchemaArgs {
+    const TOOL: &'static str = "inspect_tool_schema";
 }
 
 #[derive(Clone)]
@@ -124,7 +182,7 @@ impl GuardServer {
     )]
     async fn check_tool_call(
         &self,
-        Parameters(a): Parameters<CheckToolCallArgs>,
+        Parameters(Strict(a)): Parameters<Strict<CheckToolCallArgs>>,
     ) -> CallToolResult {
         let input = match (a.request, a.tool_name, a.arguments) {
             (Some(r), None, None) => CheckInput::RequestText(r),
@@ -152,7 +210,7 @@ impl GuardServer {
     )]
     async fn validate_policy(
         &self,
-        Parameters(a): Parameters<ValidatePolicyArgs>,
+        Parameters(Strict(a)): Parameters<Strict<ValidatePolicyArgs>>,
     ) -> CallToolResult {
         self.run(move |_| validate_policy(&a.policy_yaml, a.pins_yaml.as_deref()))
             .await
@@ -173,7 +231,7 @@ impl GuardServer {
     )]
     async fn inspect_tool_schema(
         &self,
-        Parameters(a): Parameters<InspectToolSchemaArgs>,
+        Parameters(Strict(a)): Parameters<Strict<InspectToolSchemaArgs>>,
     ) -> CallToolResult {
         self.run(move |p| inspect_tool_schema(p, a.tool)).await
     }
@@ -218,11 +276,11 @@ mod tests {
     async fn calls_over_the_inflight_limit_are_rejected_as_busy_not_allowed() {
         let s = GuardServer::with_inflight_limit(active(), 0);
         let r = s
-            .check_tool_call(Parameters(CheckToolCallArgs {
+            .check_tool_call(Parameters(Strict(CheckToolCallArgs {
                 tool_name: Some("get_weather".into()),
                 arguments: None,
                 request: None,
-            }))
+            })))
             .await;
         assert_eq!(r.is_error, Some(true));
         let v = r.structured_content.unwrap();
@@ -235,11 +293,11 @@ mod tests {
         let s = GuardServer::with_inflight_limit(active(), 1);
         for _ in 0..3 {
             let r = s
-                .check_tool_call(Parameters(CheckToolCallArgs {
+                .check_tool_call(Parameters(Strict(CheckToolCallArgs {
                     tool_name: Some("get_weather".into()),
                     arguments: None,
                     request: None,
-                }))
+                })))
                 .await;
             assert_eq!(r.structured_content.unwrap()["decision"]["allow"], true);
         }

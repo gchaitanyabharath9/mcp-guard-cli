@@ -1,6 +1,18 @@
 # Changelog
 
 ## 0.1.0 (unreleased, not published)
+- Security review 2026-12-10 (all found before any release):
+  - F1: a frame repeating a JSON key (rmcp keeps the last value) is not evaluated; it is replaced
+    before parsing by a request for `$/rejected/duplicate_object_key` with the same id, so the
+    client gets an error tied to its id. Core 0.4.0 also denies such request text.
+  - F2: a cancelled request's id stays reserved until rmcp writes its late response (at most
+    4,096 ids), so a new request reusing the id can no longer receive the old request's answer.
+  - F3: tool-argument errors no longer quote values (`Strict<T>` wrapper); SQL parse errors carry
+    only the position (core 0.4.0).
+  - F4: frames nested deeper than 64 get an error tied to their id (`$/rejected/nesting_too_deep`);
+    before, serde_json's limit of 128 made rmcp drop them with no reply.
+  - F5: `inspect_tool_schema` withholds the operator's pinned value on a mismatch.
+  - F6: GitHub Actions pinned to commit SHAs; `persist-credentials: false` on checkout.
 - MCP stdio server on rmcp 3.13.0 with four advisory tools: `check_tool_call`, `validate_policy`,
   `inspect_tool_schema`, `get_guard_status`.
 - Core decisions returned verbatim; adapter-generated reason codes (mapping version 2, adding

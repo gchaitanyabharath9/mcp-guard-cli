@@ -14,7 +14,17 @@
   Policy and pins error messages (stderr, exit 64) have different wording; exit codes are unchanged.
   Accepted policies parse to the same values as in 0.3.x.
 - Minimum Rust raised to 1.89 (`rust-version`), required by `serde-saphyr`.
-- Release binary 5,170,688 bytes on Windows x86_64 (0.3.1: 4,224,512); 51 crates in the full dependency graph (was 41).
+- Release binary 5,189,632 bytes on Windows x86_64 (0.3.1: 4,224,512); 52 distinct crates compiled on Windows
+  (`cargo tree -e normal,build`, this crate excluded; 0.3.1: 42).
+- **Security fix (fail-open): repeated JSON keys.** `serde_json` keeps the last value of a repeated
+  key, so `{"name":"exec_shell","name":"get_weather"}` was checked, and allowed, as `get_weather`,
+  while a downstream parser that keeps the first value would run `exec_shell`. The same worked for
+  a SQL argument (`DROP` hidden behind `SELECT`) and for `method`. Requests and `tools/list`
+  responses are now parsed by `strict_json`, and a repeated key at any depth is denied
+  (`malformed JSON: duplicate object key at line L column C`, exit 2). Affects every earlier version.
+- **Security fix (information leak):** SQL parse errors quoted the offending token, which could be
+  a string literal holding a secret (`found: 'AKIA...'`). They now give only the position
+  (`SQL parse error: invalid syntax at line 1, column 33`). Affects every earlier version.
 - **Crash fix (availability):** a long chain of operators, casts, subscripts or `UNION`s in a SQL
   argument (for example `SELECT 1+1+...` of about 20 KB) overflowed the stack and killed the
   process. The chain is parsed in a loop, so the parser's recursion limit did not bound its depth;

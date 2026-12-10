@@ -133,12 +133,36 @@ pub fn validate_read_only_sql(
     })
 }
 
+/// Describe a parse failure without quoting the SQL: parser messages repeat the offending token,
+/// which can be a string literal holding a secret. Only the position is kept.
+fn parse_error(e: &sqlparser::parser::ParserError) -> String {
+    use sqlparser::parser::ParserError;
+    if let ParserError::RecursionLimitExceeded = e {
+        return "SQL parse error: nesting too deep".into();
+    }
+    let msg = e.to_string();
+    match msg.rfind(" at Line: ") {
+        Some(i) => {
+            let pos = &msg[i + " at Line: ".len()..];
+            match pos.split_once(", Column: ") {
+                Some((l, c))
+                    if l.bytes().all(|b| b.is_ascii_digit())
+                        && c.bytes().all(|b| b.is_ascii_digit()) =>
+                {
+                    format!("SQL parse error: invalid syntax at line {l}, column {c}")
+                }
+                _ => "SQL parse error: invalid syntax".into(),
+            }
+        }
+        None => "SQL parse error: invalid syntax".into(),
+    }
+}
+
 fn check_read_only_sql(
     sql: &str,
     allowed_relations: &HashSet<String>,
 ) -> Result<Vec<String>, String> {
-    let statements = Parser::parse_sql(&PostgreSqlDialect {}, sql)
-        .map_err(|e| format!("SQL parse error: {e}"))?;
+    let statements = Parser::parse_sql(&PostgreSqlDialect {}, sql).map_err(|e| parse_error(&e))?;
 
     if statements.len() != 1 {
         return Err("exactly one statement is permitted (stacked statements blocked)".into());

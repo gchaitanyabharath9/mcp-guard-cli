@@ -6,6 +6,7 @@
 
 pub mod pin;
 pub mod sql;
+pub mod strict_json;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -117,7 +118,7 @@ fn decide(allow: bool, reason: impl Into<String>, tool: Option<String>, sha: Str
 /// (this gate only guards tool execution).
 pub fn evaluate(policy: &Policy, raw: &[u8]) -> Decision {
     let sha = format!("{:x}", Sha256::digest(raw));
-    let parsed: Value = match serde_json::from_slice(raw) {
+    let parsed: Value = match strict_json::from_slice(raw) {
         Ok(v) => v,
         Err(e) => return decide(false, format!("malformed JSON: {e}"), None, sha),
     };
@@ -197,7 +198,7 @@ fn evaluate_one(policy: &Policy, req: &Value, sha: String) -> Decision {
 /// Pagination: each response page is checked on its own; the caller must feed every page.
 pub fn evaluate_tools_list(policy: &Policy, raw: &[u8]) -> Decision {
     let sha = format!("{:x}", Sha256::digest(raw));
-    let v: Value = match serde_json::from_slice(raw) {
+    let v: Value = match strict_json::from_slice(raw) {
         Ok(v) => v,
         Err(e) => return decide(false, format!("malformed JSON: {e}"), None, sha),
     };

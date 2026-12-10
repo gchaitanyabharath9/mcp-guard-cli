@@ -526,7 +526,6 @@ fn pass_through_allows_say_they_approve_no_tool_call() {
         "{}",
         r#"{"jsonrpc":"2.0","id":1,"method":"Tools/Call","params":{"name":"x"}}"#,
         r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#,
-        r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","method":"ping","params":{"name":"x"}}"#,
     ] {
         let v = check_tool_call(&a, CheckInput::RequestText(t.into())).unwrap();
         assert_eq!(v["outcome"], "allow", "{t}: core decision is unchanged");
@@ -534,6 +533,13 @@ fn pass_through_allows_say_they_approve_no_tool_call() {
         assert_eq!(v["note"], PASS_THROUGH_NOTE, "{t}");
         assert_eq!(v["reason_code"]["code"], "NOT_A_TOOL_CALL", "{t}");
     }
+    // security review F1: a repeated "method" key used to pass through as allow (the parser kept
+    // the last value, "ping"); it is now malformed input and denied
+    let t =
+        r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","method":"ping","params":{"name":"x"}}"#;
+    let v = check_tool_call(&a, CheckInput::RequestText(t.into())).unwrap();
+    assert_eq!(v["outcome"], "deny", "{v}");
+    assert_eq!(v["reason_code"]["code"], "MALFORMED_JSON", "{v}");
     let v = check_tool_call(
         &a,
         CheckInput::ToolCall {

@@ -12,17 +12,32 @@
 //! A request whose id is already in progress is answered at once with an "invalid request" error
 //! and never reaches rmcp (audit F-03). rmcp answers only one of two requests that share an id,
 //! so passing duplicates through leaked a permit per duplicate until the server stopped reading.
+//!
+//! A cancelled request returns its permit, but its id stays reserved until rmcp writes the
+//! cancelled request's late response (security review F2). rmcp lets the handler finish after a
+//! cancellation; if the id were free at once, a new request reusing it would receive the old
+//! request's answer. At most `MAX_RESERVED` cancelled ids are kept, oldest dropped first.
 use rmcp::{
     model::{ClientNotification, ErrorData, JsonRpcError, JsonRpcMessage, RequestId},
     service::{RoleServer, RxJsonRpcMessage, TxJsonRpcMessage},
     transport::Transport,
 };
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::future::Future;
 use std::sync::{Arc, Mutex};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
-type Pending = Arc<Mutex<HashMap<RequestId, Vec<OwnedSemaphorePermit>>>>;
+/// Cancelled ids kept reserved while their late responses may still be written.
+pub const MAX_RESERVED: usize = 4096;
+
+#[derive(Default)]
+struct Ids {
+    pending: HashMap<RequestId, Vec<OwnedSemaphorePermit>>,
+    cancelled: HashSet<RequestId>,
+    cancelled_order: VecDeque<RequestId>,
+}
+
+type Pending = Arc<Mutex<Ids>>;
 
 pub struct BoundedTransport<T> {
     inner: T,
@@ -45,14 +60,17 @@ impl<T> BoundedTransport<T> {
     }
 }
 
-fn take(pending: &Pending, id: &RequestId) -> Option<OwnedSemaphorePermit> {
-    let mut map = pending.lock().unwrap_or_else(|p| p.into_inner());
-    let v = map.get_mut(id)?;
+fn take(ids: &mut Ids, id: &RequestId) -> Option<OwnedSemaphorePermit> {
+    let v = ids.pending.get_mut(id)?;
     let permit = v.pop();
     if v.is_empty() {
-        map.remove(id);
+        ids.pending.remove(id);
     }
     permit
+}
+
+fn lock(p: &Pending) -> std::sync::MutexGuard<'_, Ids> {
+    p.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 impl<T: Transport<RoleServer>> Transport<RoleServer> for BoundedTransport<T> {
@@ -75,7 +93,12 @@ impl<T: Transport<RoleServer>> Transport<RoleServer> for BoundedTransport<T> {
         async move {
             let r = write.await;
             if let Some(id) = id {
-                drop(take(&pending, &id));
+                let mut ids = lock(&pending);
+                drop(take(&mut ids, &id));
+                // a late response to a cancelled request frees its id
+                if ids.cancelled.remove(&id) {
+                    ids.cancelled_order.retain(|x| x != &id);
+                }
             }
             r
         }
@@ -87,11 +110,11 @@ impl<T: Transport<RoleServer>> Transport<RoleServer> for BoundedTransport<T> {
             let msg = self.inner.receive().await?;
             if let JsonRpcMessage::Request(r) = &msg {
                 let duplicate = {
-                    let mut map = self.pending.lock().unwrap_or_else(|p| p.into_inner());
-                    if map.contains_key(&r.id) {
+                    let mut ids = lock(&self.pending);
+                    if ids.pending.contains_key(&r.id) || ids.cancelled.contains(&r.id) {
                         true
                     } else {
-                        map.insert(r.id.clone(), vec![permit]);
+                        ids.pending.insert(r.id.clone(), vec![permit]);
                         return Some(msg);
                     }
                 };
@@ -130,7 +153,18 @@ impl<T> BoundedTransport<T> {
             JsonRpcMessage::Notification(n) => {
                 if let ClientNotification::CancelledNotification(c) = &n.notification {
                     if let Some(id) = &c.params.request_id {
-                        drop(take(&self.pending, id));
+                        let mut ids = lock(&self.pending);
+                        if let Some(permit) = take(&mut ids, id) {
+                            drop(permit);
+                            if ids.cancelled.insert(id.clone()) {
+                                ids.cancelled_order.push_back(id.clone());
+                                if ids.cancelled_order.len() > MAX_RESERVED {
+                                    if let Some(old) = ids.cancelled_order.pop_front() {
+                                        ids.cancelled.remove(&old);
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

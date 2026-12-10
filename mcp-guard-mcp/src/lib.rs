@@ -23,6 +23,9 @@ pub mod limits {
     pub const MAX_FRAME_BYTES: usize = 1024 * 1024;
     /// Largest number of JSON values (`[`, `{`, `,` outside strings, plus 1) per stdin frame.
     pub const MAX_FRAME_VALUES: usize = 65_536;
+    /// Deepest array/object nesting per stdin frame. Deeper frames get an error reply tied to
+    /// their id; serde_json's own limit (128) would otherwise drop them without any reply.
+    pub const MAX_FRAME_DEPTH: usize = 64;
     /// Largest request text, reconstructed request or tool object evaluated.
     pub const MAX_REQUEST_BYTES: usize = 256 * 1024;
     /// Largest policy or pins text accepted by `validate_policy` (YAML parsing cost grows
@@ -389,7 +392,15 @@ pub fn inspect_tool_schema(
         None => "no_pin_configured",
     };
     let list = canonical_json(&json!({"jsonrpc":"2.0","id":0,"result":{"tools":[tool]}}));
-    let d = guarded(|| evaluate_tools_list(p, list.as_bytes()))?;
+    let mut d = guarded(|| evaluate_tools_list(p, list.as_bytes()))?;
+    // The operator's pinned value is not the client's business: keep the client's own
+    // fingerprint, withhold the configured one (security review F5).
+    if let Some(pinned) = p.pins.get(&name) {
+        d.reason = d.reason.replace(
+            &format!("(pinned {pinned}, got "),
+            "(pinned value withheld, got ",
+        );
+    }
     let mut v = decision_view(&d)?;
     let m = v.as_object_mut().expect("object");
     // The list holds one tool whose name is known, so derive pin codes from the exact reasons the
@@ -451,6 +462,7 @@ pub fn guard_status(active: &ActivePolicy, protocol_versions: &[String]) -> Valu
         "tools": ["check_tool_call", "validate_policy", "inspect_tool_schema", "get_guard_status"],
         "limits": {
             "max_frame_bytes": limits::MAX_FRAME_BYTES,
+            "max_frame_depth": limits::MAX_FRAME_DEPTH,
             "max_request_bytes": limits::MAX_REQUEST_BYTES,
             "max_policy_bytes": limits::MAX_POLICY_BYTES,
             "max_yaml_flow_depth": limits::MAX_YAML_FLOW_DEPTH,
