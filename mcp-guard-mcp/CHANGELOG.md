@@ -1,6 +1,11 @@
 # Changelog
 
 ## 0.1.0 (unreleased, not published)
+- Client compatibility: tool input schemas no longer declare `$schema` (schemars adds the JSON
+  Schema 2020-12 URI). MCP makes 2020-12 the default when it is absent. Gemini CLI 0.21.3, whose
+  validator only knows draft-07, refused to call `check_tool_call`, `validate_policy` and
+  `inspect_tool_schema` ("no schema with key or ref"); it now completes all four tools. Found in
+  the real-client run of 2026-12-10; `tools/list` test asserts no schema declares `$schema`.
 - Security review 2026-12-10 (all found before any release):
   - F1: a frame repeating a JSON key (rmcp keeps the last value) is not evaluated; it is replaced
     before parsing by a request for `$/rejected/duplicate_object_key` with the same id, so the

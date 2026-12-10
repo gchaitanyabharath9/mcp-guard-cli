@@ -50,10 +50,9 @@ Example client entry (Claude Code `--mcp-config` file format):
 ```
 
 Only this Claude Code example is given. Real-client runs against the 0.4.0 build (2026-12-10):
-Claude Code 2.1.319 (protocol 2026-07-28) and Codex CLI 0.162.1 (2025-06-18) each completed five
-tool calls, all answered, none an error. Gemini CLI 0.21.3 completed the handshake and listed the
-tools earlier; its tool calls are not verified (no Gemini sign-in on the test machine). Logs:
-`harness/evidence/clients/`.
+Claude Code 2.1.319 (protocol 2026-07-28), Codex CLI 0.162.1 (2025-06-18) and Gemini CLI 0.21.3
+(2025-11-25) each completed five tool calls covering all four tools, all answered, none an error.
+Logs: `harness/evidence/clients/`.
 
 ## Troubleshooting
 

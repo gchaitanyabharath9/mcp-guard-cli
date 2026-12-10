@@ -127,6 +127,25 @@ fn to_result(r: Result<Value, AdapterError>) -> CallToolResult {
     }
 }
 
+/// Drops the `$schema` key that schemars puts on every generated schema. MCP makes JSON Schema
+/// 2020-12 the default when `$schema` is absent, so spec-following clients see no change, while
+/// clients whose validator only knows draft-07 (Gemini CLI 0.21.3 rejected such calls with
+/// "no schema with key or ref") can call the tools.
+fn without_schema_dialect(mut router: ToolRouter<GuardServer>) -> ToolRouter<GuardServer> {
+    fn strip(schema: &Arc<rmcp::model::JsonObject>) -> Arc<rmcp::model::JsonObject> {
+        let mut s = (**schema).clone();
+        s.remove("$schema");
+        Arc::new(s)
+    }
+    for route in router.map.values_mut() {
+        route.attr.input_schema = strip(&route.attr.input_schema);
+        if let Some(out) = &route.attr.output_schema {
+            route.attr.output_schema = Some(strip(out));
+        }
+    }
+    router
+}
+
 pub fn protocol_versions() -> Vec<String> {
     ProtocolVersion::KNOWN_VERSIONS
         .iter()
@@ -144,7 +163,7 @@ impl GuardServer {
         Self {
             active: Arc::new(active),
             inflight: Arc::new(Semaphore::new(permits)),
-            tool_router: Self::tool_router(),
+            tool_router: without_schema_dialect(Self::tool_router()),
         }
     }
 

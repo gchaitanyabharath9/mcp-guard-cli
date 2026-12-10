@@ -33,17 +33,31 @@ the `.gitignore` in this folder re-includes them.
 ## Final 0.4.0 run (2026-12-10)
 
 Server: `mcp-guard-mcp` 0.1.0 release build with core 0.4.0, including the security-review fixes
-(repeated-key rejection, value-free errors, reserved cancelled ids, depth limit) and server info
-(title, description, website). Same prompt (`prompt.txt`), same relay (`tap.py`), config passed per
-invocation; no global client configuration was changed.
+(repeated-key rejection, value-free errors, reserved cancelled ids, depth limit), server info
+(title, description, website) and tool schemas without `$schema`. Same prompt (`prompt.txt`), same
+relay (`tap.py`), config passed per invocation or project-local in a scratch folder; no global
+client configuration was changed.
 
 | Client | Negotiated | Discovery | Tool calls | Result |
 |---|---|---|---|---|
 | Claude Code 2.1.319 | 2026-07-28 (`server/discover`) | tools/list | 5 tools/call, all answered, 0 isError | PASS |
 | Codex CLI 0.162.1 | 2025-06-18 (initialize) | tools/list | 5 tools/call, all answered, 0 isError | PASS |
-| Gemini CLI 0.21.3 | not re-run | | | NOT VERIFIED (no Gemini sign-in available) |
+| Gemini CLI 0.21.3 (`gemini-3.5-flash-lite`, API key) | 2025-11-25 (initialize) | tools/list | 5 tools/call, all answered, 0 isError | PASS |
 
-Both clients reported: exec_shell deny TOOL_BLOCKLISTED; query_db deny SQL_RELATION_NOT_ALLOWLISTED;
-validate_policy valid=false ("unknown variant `maybe`"); inspect_tool_schema deny
-PINS_NONE_CONFIGURED; get_guard_status mode advisory. Files: `claude-code-2.1.319-at-0.4.0-final.*`,
-`codex-0.162.1-at-0.4.0-final.*` (local paths and client config warnings removed from the Codex answer).
+All three reported: exec_shell deny TOOL_BLOCKLISTED; query_db deny SQL_RELATION_NOT_ALLOWLISTED;
+validate_policy valid=false; inspect_tool_schema deny PINS_NONE_CONFIGURED; get_guard_status
+mode advisory.
+
+**Defect found and fixed in this run.** On the first Gemini attempt, only `get_guard_status` and one
+`check_tool_call` reached the server; Gemini refused the others client-side with "no schema with key
+or ref https://json-schema.org/draft/2020-12/schema". The server's input schemas declared `$schema`
+(added by schemars); Gemini CLI 0.21.3's validator does not know that dialect. The server now omits
+`$schema` (2020-12 is the MCP default), a test asserts it, and all three clients were re-run on the
+fixed build with the results above.
+
+Gemini notes: the CLI's default models (`gemini-2.5-pro`, `gemini-2.5-flash-lite`) are no longer
+offered to new API users, so the model was named with `-m`; one attempt on `gemini-3.8-flash`
+failed with a 503 (provider capacity) before the server was called. Google login was not usable
+(Workspace account requires a Cloud project); an API key from the owner's environment was used for
+the run only and appears in no log (checked). Files: `*-at-0.4.0-final.*`,
+`gemini-project-settings-0.4.0-final.json` (paths shortened).

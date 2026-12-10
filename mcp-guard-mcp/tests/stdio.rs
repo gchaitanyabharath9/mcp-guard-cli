@@ -165,6 +165,15 @@ fn lifecycle_discovery_call_and_clean_exit() {
         assert!(t["description"].as_str().unwrap().len() > 20);
         assert_eq!(t["annotations"]["readOnlyHint"], true);
         assert_eq!(t["annotations"]["destructiveHint"], false);
+        // Clients with a draft-07 validator (Gemini CLI 0.21.3) reject a call whose schema
+        // declares the 2020-12 dialect; MCP already makes 2020-12 the default when absent.
+        for key in ["inputSchema", "outputSchema"] {
+            assert!(
+                t[key].get("$schema").is_none(),
+                "{} {key} declares $schema",
+                t["name"]
+            );
+        }
         if t["name"] != "get_guard_status" {
             assert_eq!(
                 t["inputSchema"]["additionalProperties"], false,
