@@ -1,0 +1,9 @@
+I made all five calls in order. Only the guard server's tools were used.
+
+| # | Tool | outcome / valid | reason_code.code |
+|---|------|-----------------|------------------|
+| 1 | `get_guard_status` | No `outcome` or `valid` field. It reported `mode: advisory` and `policy_loaded: true`. | None |
+| 2 | `check_tool_call` (`exec_shell`, `{}`) | `outcome: deny` | `TOOL_BLOCKLISTED` |
+| 3 | `check_tool_call` (`query_db`, `SELECT * FROM users`) | `outcome: deny` | `SQL_RELATION_NOT_ALLOWLISTED` |
+| 4 | `validate_policy` (`default_action: maybe`) | `valid: false` | None. The error was "unknown variant `maybe`, expected `deny` or `allow`". |
+| 5 | `inspect_tool_schema` (`get_weather`) | `outcome: deny` | `PINS_NONE_CONFIGURED` |

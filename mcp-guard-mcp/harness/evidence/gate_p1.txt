@@ -1,0 +1,28 @@
+G-P1 run 2026-12-10T10:50:04Z at 98d6d5c +uncommitted
+      unexpected root changes since 86211d0: none
+PASS  only intended root files differ from 86211d0
+PASS  lockfile, pin.rs, examples, policies and earlier tests unchanged
+      lib.rs/main.rs: 3 lines replaced, other removals 0, other additions 0
+PASS  lib.rs, main.rs: only the switch to strict_json (F1)
+PASS  Cargo.toml: only the include list added and keyword rust -> llm (R-02, listing)
+PASS  tests/yaml_parsing.rs: only the hostile-input timing check changed (F-11)
+      src/sql.rs lines removed other than the parse-error line (F3): 0
+PASS  src/sql.rs: additions only apart from the F3 parse-error line
+PASS  cargo fmt --check
+PASS  cargo clippy -D warnings
+      tests passing: 52 (baseline 35); baseline tests missing or failing: 0
+PASS  all tests pass, every baseline test included
+PASS  MSRV 1.89: cargo test --locked --all-targets
+PASS  cargo audit: no vulnerabilities and no warnings
+      release size: 5189632 bytes (0.4.0 at 86211d0: 5170688, Windows x86_64)
+PASS  golden CLI outputs G1-G20 identical
+      200,000-operator chain (about 400 KB): exit 0, {"allow":true,"reason":"permitted by policy","tool":"query_d
+PASS  long operator chain evaluated by the CLI (no stack overflow)
+      600,000-operator chain (about 1.2 MB): exit 2, {"allow":false,"reason":"SQL argument exceeds 1048576 bytes","tool":"query_db","request_sh
+PASS  SQL over 1 MiB denied with exit 2
+PASS  cargo install --path . installs only mcp-guard-cli, golden identical
+PASS  cargo package --locked (with verification build)
+      package files: 46 (baseline 40); added: .github/workflows/mcp-server.yml src/strict_json.rs tests/deep_sql.rs tests/default_allow.rs tests/strict_input.rs tests/yaml_parsing.rs ; lost: none
+PASS  package: no lost files; only the six approved additions; nested crate excluded
+PASS  package: a stray untracked file under docs/ is not packaged (R-02)
+G-P1: PASS

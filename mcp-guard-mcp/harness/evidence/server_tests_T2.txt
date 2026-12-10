@@ -1,0 +1,13 @@
+fmt --check: PASS
+clippy -D warnings: PASS
+     Running unittests src\lib.rs (target\debug\deps\mcp_guard_mcp-d0d57ebff746dc3f.exe)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src\main.rs (target\debug\deps\mcp_guard_mcp-3e2c5698f959469b.exe)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests\adapter.rs (target\debug\deps\adapter-a0a1519c4d5c7d11.exe)
+test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+     Running tests\codes.rs (target\debug\deps\codes-2ae88311d9c2a403.exe)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests\stdio.rs (target\debug\deps\stdio-a4dcab55a8da5be3.exe)
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.07s
+MSRV 1.88 check (all targets): PASS

@@ -1,0 +1,2 @@
+# Client tap logs are evidence; the root .gitignore ignores *.log.
+!*.log

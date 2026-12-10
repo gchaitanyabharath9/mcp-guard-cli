@@ -1,0 +1,7 @@
+default_action: deny
+allowed_tools: [get_weather, query_db]
+blocked_tools: [exec_shell, drop_table]
+sql:
+  query_db:
+    argument: query
+    allowed_relations: [v_customer_orders]

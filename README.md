@@ -1,10 +1,19 @@
 # mcp-guard-cli
 
-[![ci](https://github.com/gchaitanyabharath9/mcp-guard-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/gchaitanyabharath9/mcp-guard-cli/actions/workflows/ci.yml) [![crates.io](https://img.shields.io/crates/v/mcp-guard-cli.svg)](https://crates.io/crates/mcp-guard-cli) [![license](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![ci](https://github.com/gchaitanyabharath9/mcp-guard-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/gchaitanyabharath9/mcp-guard-cli/actions/workflows/ci.yml) [![mcp-server](https://github.com/gchaitanyabharath9/mcp-guard-cli/actions/workflows/mcp-server.yml/badge.svg)](https://github.com/gchaitanyabharath9/mcp-guard-cli/actions/workflows/mcp-server.yml) [![crates.io](https://img.shields.io/crates/v/mcp-guard-cli.svg)](https://crates.io/crates/mcp-guard-cli) [![license](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-A deterministic, pre-execution policy gate for [Model Context Protocol](https://modelcontextprotocol.io/) `tools/call` requests.
+**Fail-closed policy checks for [Model Context Protocol](https://modelcontextprotocol.io/) tool calls, in Rust.**
 
 Given a policy file and one JSON-RPC request, it prints an allow/deny decision. There is no model call, no network access and no clock, so identical inputs always produce identical decisions. Every decision carries the SHA-256 of the exact request bytes for audit logging.
+
+- **Tool allowlist and blocklist**, deny by default
+- **Read-only SQL rules**: one `SELECT`, allowlisted tables only, dangerous functions rejected
+- **Tool pinning**: a changed tool description or input schema fails closed
+- **Strict input**: a repeated JSON key anywhere in a request is denied, so the call checked is the call executed
+- **Optional MCP server** ([`mcp-guard-mcp`](mcp-guard-mcp/README.md)): ask the same questions from any MCP client; it never runs the tool
+- **Small**: one 5.2 MB binary, no runtime to install; CI on Linux, macOS and Windows
+
+It is a checker, not a firewall or gateway: the host that runs tools must act on the decision.
 
 ## What it checks
 
@@ -55,31 +64,38 @@ Limits, stated plainly:
 
 ## Tests and measurements
 
-`cargo test`: 35 tests (13 adversarial gate tests, including 23 adversarial SQL strings; 5 for batches and non-object JSON; 10 for tool pinning; 4 for `--pins-file`; 3 deterministic robustness tests that feed 40,000 random and mutated inputs and a 100,000-level nested array and require no panic and a deny for malformed input; this is not a coverage-guided fuzzer) (subquery/`EXISTS`/`UNION`/derived-table/`JOIN`/CTE escapes, stacked statements, DML/DDL/`COPY`, dangerous functions, `SELECT INTO`, locking clauses).
+`cargo test`: 52 tests. The 35 carried over from 0.3.x are: 13 adversarial gate tests, including 23 adversarial SQL strings; 5 for batches and non-object JSON; 10 for tool pinning; 4 for `--pins-file`; 3 deterministic robustness tests that feed 40,000 random and mutated inputs and a 100,000-level nested array and require no panic and a deny for malformed input; this is not a coverage-guided fuzzer) (subquery/`EXISTS`/`UNION`/derived-table/`JOIN`/CTE escapes, stacked statements, DML/DDL/`COPY`, dangerous functions, `SELECT INTO`, locking clauses). Added in 0.4.0: 3 for the default-allow mode, 5 for YAML parsing (malformed and hostile policies, merge keys, accepted shapes, pins files) and 4 for long SQL operator chains (no stack overflow; SQL over 1 MiB denied). After the 2026-12-10 security review: 5 for strict input (a repeated JSON key anywhere in a request or `tools/list` response is denied; SQL parse errors give the position, never the SQL text).
 
-`cargo run --release --example bench` (Intel i9-13950HX, 32 GB, Windows 11, rustc 1.97.1; 50,000 iterations after warm-up, in-process; median of 3 runs):
+`cargo run --release --example bench` (Intel i9-13950HX, 32 GB, Windows 11, rustc 1.97.1; 50,000 iterations after warm-up, in-process; median of 5 runs, 0.4.0, 2026-12-10):
 
 | case | p50 | p95 | p99 |
 | :--- | ---: | ---: | ---: |
 | tool allowlist only | 1.1 µs | 1.2 µs | 1.2 µs |
-| allowed `SELECT` with filter and `ORDER BY` | 13.6 µs | 15.0 µs | 31.1 µs |
-| blocked SQL (subquery escape) | 7.8 µs | 8.6 µs | 12.5 µs |
+| allowed `SELECT` with filter and `ORDER BY` | 13.0 µs | 13.9 µs | 17.7 µs |
+| blocked SQL (subquery escape) | 7.7 µs | 8.1 µs | 10.9 µs |
 
-The release binary is 4.1 MB. The crate has `#![forbid(unsafe_code)]` and 41 transitive dependencies.
+The release binary is 5,189,632 bytes (about 5.2 MB; Windows x86_64, 0.4.0). The crate has `#![forbid(unsafe_code)]` and 5 direct dependencies. Counting distinct crates (name and version, excluding this crate) with `cargo tree -e normal,build`, 49 to 52 are compiled on a given platform (Windows 52, Linux 50, macOS arm64 49; 52 across all platforms); 41 to 44 of them are normal dependencies, the rest build-time only. The two in-process tables were re-measured on 0.4.0; the per-process figures and the chart below were measured on 0.3.x.
 
 ### Compared with a Python baseline
 
-`bench/guard_baseline.py` implements comparable rules in idiomatic Python (`sqlglot` for SQL, `hashlib` for the digest; semantics are comparable, not byte-identical). Same three requests, same machine, Python 3.14:
+`bench/guard_baseline.py` implements comparable rules in idiomatic Python (`sqlglot` for SQL, `hashlib` for the digest; semantics are comparable, not byte-identical). Same three requests, same machine, Python 3.14.11 with sqlglot 30.39.0 (median of 3 runs, 2026-12-10):
 
 | case | Rust p50 | Python p50 | ratio |
 | :--- | ---: | ---: | ---: |
 | tool allowlist only | 1.1 µs | 2.4 µs | 2.2x |
-| allowed `SELECT` with filter and `ORDER BY` | 13.6 µs | 247 µs | 18x |
-| blocked SQL (subquery escape) | 7.8 µs | 166 µs | 21x |
+| allowed `SELECT` with filter and `ORDER BY` | 13.0 µs | 245 µs | 19x |
+| blocked SQL (subquery escape) | 7.7 µs | 162 µs | 21x |
 
 Process per request (`bench/spawn.py`, 30 runs, includes spawn): Rust p50 10.4 ms / peak RSS 6 MB; Python p50 207 ms / peak RSS 35 MB. Reproduce with `python bench/guard_baseline.py` and `python bench/spawn.py` (needs `pip install sqlglot psutil`).
 
 ![Rust gate vs Python baseline](docs/img/post1-fig3-bench.png)
+
+## MCP server (optional)
+
+`mcp-guard-mcp/` is a separate, unpublished crate: an MCP stdio server that offers this crate's checks
+as advisory tools (`check_tool_call`, `validate_policy`, `inspect_tool_schema`, `get_guard_status`).
+It never executes the tool it evaluates and is not a gateway or firewall. See
+[mcp-guard-mcp/README.md](mcp-guard-mcp/README.md).
 
 ## Limits
 

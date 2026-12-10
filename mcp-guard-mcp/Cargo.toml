@@ -1,0 +1,29 @@
+[package]
+name = "mcp-guard-mcp"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+authors = ["Chaitanya Bharath Gopu"]
+license = "Apache-2.0"
+readme = "README.md"
+description = "Optional MCP stdio server exposing mcp-guard-cli policy checks as advisory tools. It evaluates; it does not enforce."
+repository = "https://github.com/gchaitanyabharath9/mcp-guard-cli"
+keywords = ["mcp", "security", "policy"]
+categories = ["command-line-utilities", "development-tools"]
+publish = false
+include = ["src/**", "tests/**", "Cargo.toml", "Cargo.lock", "README.md", "CHANGELOG.md"]
+
+[dependencies]
+# Path for development; the version requirement is what a published package would use.
+mcp-guard-cli = { path = "..", version = "=0.4.0" }
+rmcp = { version = "=3.13.0", default-features = false, features = ["server", "transport-io", "macros"] }
+schemars = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tokio = { version = "1", default-features = false, features = ["rt", "macros", "io-std", "sync", "time"] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = "symbols"

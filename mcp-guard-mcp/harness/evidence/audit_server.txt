@@ -1,0 +1,5 @@
+    Scanning Cargo.lock for vulnerabilities (108 crate dependencies)
+Crate:     unsafe-libyaml
+Title:     unsafe-libyaml is unmaintained
+ID:        RUSTSEC-2024-0449
+warning: 1 allowed warning found

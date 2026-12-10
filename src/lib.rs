@@ -6,6 +6,7 @@
 
 pub mod pin;
 pub mod sql;
+pub mod strict_json;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -48,15 +49,37 @@ struct PinsFile {
     pins: HashMap<String, String>,
 }
 
+/// Parse YAML into `T` with fail-closed settings: duplicate keys and YAML merge keys (`<<`) are
+/// errors, a policy is one document, and a budget sized for policy files bounds nesting depth,
+/// node count and alias expansion. Errors are rendered on one line, without source snippets.
+fn parse_yaml<T: serde::de::DeserializeOwned>(s: &str) -> Result<T, String> {
+    let budget = serde_saphyr::budget! {
+        max_depth: 32,
+        flow_nesting_limit: 32,
+        max_documents: 1,
+        max_nodes: 100_000,
+        max_events: 200_000,
+        max_aliases: 1_000,
+        max_anchors: 1_000,
+    };
+    let opts = serde_saphyr::options! {
+        budget: budget,
+        duplicate_keys: serde_saphyr::DuplicateKeyPolicy::Error,
+        merge_keys: serde_saphyr::MergeKeyPolicy::Error,
+        with_snippet: false,
+    };
+    serde_saphyr::from_str_with_options(s, opts).map_err(|e| e.to_string().replace('\n', " "))
+}
+
 impl Policy {
     pub fn from_yaml(s: &str) -> Result<Self, String> {
-        serde_yaml::from_str(s).map_err(|e| format!("invalid policy: {e}"))
+        parse_yaml(s).map_err(|e| format!("invalid policy: {e}"))
     }
 
     /// Merge approved fingerprints from a separate `pins:` file (the output of `--print-pins`).
     /// Fails closed: an unknown key, or a pin that disagrees with one already in the policy, is an error.
     pub fn merge_pins_yaml(&mut self, s: &str) -> Result<(), String> {
-        let f: PinsFile = serde_yaml::from_str(s).map_err(|e| format!("invalid pins file: {e}"))?;
+        let f: PinsFile = parse_yaml(s).map_err(|e| format!("invalid pins file: {e}"))?;
         for (name, hash) in f.pins {
             match self.pins.get(&name) {
                 Some(existing) if *existing != hash => {
@@ -95,7 +118,7 @@ fn decide(allow: bool, reason: impl Into<String>, tool: Option<String>, sha: Str
 /// (this gate only guards tool execution).
 pub fn evaluate(policy: &Policy, raw: &[u8]) -> Decision {
     let sha = format!("{:x}", Sha256::digest(raw));
-    let parsed: Value = match serde_json::from_slice(raw) {
+    let parsed: Value = match strict_json::from_slice(raw) {
         Ok(v) => v,
         Err(e) => return decide(false, format!("malformed JSON: {e}"), None, sha),
     };
@@ -175,7 +198,7 @@ fn evaluate_one(policy: &Policy, req: &Value, sha: String) -> Decision {
 /// Pagination: each response page is checked on its own; the caller must feed every page.
 pub fn evaluate_tools_list(policy: &Policy, raw: &[u8]) -> Decision {
     let sha = format!("{:x}", Sha256::digest(raw));
-    let v: Value = match serde_json::from_slice(raw) {
+    let v: Value = match strict_json::from_slice(raw) {
         Ok(v) => v,
         Err(e) => return decide(false, format!("malformed JSON: {e}"), None, sha),
     };

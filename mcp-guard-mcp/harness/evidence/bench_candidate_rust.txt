@@ -1,0 +1,37 @@
+RUN 1
+| case | n | p50 us | p95 us | p99 us |
+|---|---|---|---|---|
+| tool allowlist only | 50000 | 2.0 | 4.5 | 6.3 |
+| allowed SELECT + join | 50000 | 26.4 | 140.6 | 253.9 |
+| blocked SQL (subquery escape) | 50000 | 16.0 | 38.4 | 65.5 |
+RUN 2
+| case | n | p50 us | p95 us | p99 us |
+|---|---|---|---|---|
+| tool allowlist only | 50000 | 1.9 | 3.6 | 4.4 |
+| allowed SELECT + join | 50000 | 34.2 | 182.7 | 293.3 |
+| blocked SQL (subquery escape) | 50000 | 22.1 | 83.3 | 147.0 |
+RUN 3
+| case | n | p50 us | p95 us | p99 us |
+|---|---|---|---|---|
+| tool allowlist only | 50000 | 2.2 | 9.7 | 19.6 |
+| allowed SELECT + join | 50000 | 33.0 | 169.9 | 283.1 |
+| blocked SQL (subquery escape) | 50000 | 17.5 | 72.5 | 125.5 |
+# second sample set, 2026-12-09T21:47:32Z
+RUN 4
+| case | n | p50 us | p95 us | p99 us |
+|---|---|---|---|---|
+| tool allowlist only | 50000 | 2.1 | 2.3 | 8.1 |
+| allowed SELECT + join | 50000 | 25.1 | 79.0 | 159.5 |
+| blocked SQL (subquery escape) | 50000 | 15.7 | 51.4 | 116.7 |
+RUN 5
+| case | n | p50 us | p95 us | p99 us |
+|---|---|---|---|---|
+| tool allowlist only | 50000 | 2.1 | 2.6 | 3.0 |
+| allowed SELECT + join | 50000 | 26.2 | 51.0 | 120.0 |
+| blocked SQL (subquery escape) | 50000 | 16.3 | 23.8 | 57.9 |
+RUN 6
+| case | n | p50 us | p95 us | p99 us |
+|---|---|---|---|---|
+| tool allowlist only | 50000 | 2.2 | 5.8 | 6.5 |
+| allowed SELECT + join | 50000 | 27.6 | 120.9 | 246.7 |
+| blocked SQL (subquery escape) | 50000 | 16.0 | 47.8 | 104.9 |

@@ -1,0 +1,5 @@
+fmt --check: PASS
+clippy -D warnings: PASS
+tests passed 55 failed 0
+MSRV 1.89 test (all targets): PASS
+    Scanning Cargo.lock for vulnerabilities (120 crate dependencies)

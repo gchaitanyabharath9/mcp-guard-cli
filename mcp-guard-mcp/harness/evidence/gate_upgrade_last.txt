@@ -1,0 +1,29 @@
+G-UPG run 2026-12-10T00:22:14Z at 9252228 +uncommitted
+      unexpected root changes: none
+PASS  only intended root files differ from baseline
+PASS  engine (main.rs, sql.rs, pin.rs), examples, policies, bench unchanged
+PASS  the five baseline test files unchanged
+      lib.rs lines outside the YAML helper: none
+PASS  src/lib.rs changes confined to YAML parsing
+      Cargo.toml diff: -version = "0.3.1"|+version = "0.4.0"|-rust-version = "1.88"|+rust-version = "1.89"|-serde_yaml = "0.9"|+serde-saphyr = { version = "3", default-features = false, features = ["deserialize"] }|
+PASS  Cargo.toml: only version, rust-version and the YAML dependency changed
+PASS  cargo fmt --check
+PASS  cargo clippy -D warnings
+      tests passing: 43 (baseline 35); baseline tests missing or failing: 0
+PASS  all tests pass, every baseline test included
+PASS  MSRV 1.89: cargo test --locked --all-targets
+PASS  five direct dependencies
+PASS  sqlparser, sha2, serde_json, serde at baseline versions
+      removed: equivalent v1.0.3 hashbrown v0.17.2 indexmap v2.14.2 ryu v1.0.23 serde_yaml v0.9.34+deprecated unsafe-libyaml v0.2.11 
+      added:   annotate-snippets v0.12.18 anstyle v1.0.15 arraydeque v0.5.1 core_detect v1.0.0 encoding_rs v0.8.44 encoding_rs_io v0.1.8 granit-parser v3.0.1 multiversion_no_op v1.0.0 num-traits v0.2.19 scopeguard v1.2.0 serde-saphyr v3.0.0 simdutf8 v0.1.5 smallvec v1.16.6 unicode-width v0.2.3 
+PASS  serde_yaml and unsafe-libyaml removed
+PASS  cargo audit: no vulnerabilities and no warnings
+      release size: 5170688 bytes (0.3.1 baseline 4224512, Windows x86_64)
+PASS  golden CLI outputs G1-G20 identical
+      128 KB unclosed flow sequence: exit 64 in 76 ms (0.3.1: about 17 s)
+PASS  hostile policy rejected with exit 64 in under 1 s
+PASS  cargo install --path . installs only mcp-guard-cli, golden identical
+PASS  cargo package --locked (with verification build)
+      package files: 43 (baseline 40); added: .github/workflows/mcp-server.yml tests/default_allow.rs tests/yaml_parsing.rs ; lost: none
+PASS  package: no lost files; only the three approved additions; nested crate excluded
+G-UPG: PASS

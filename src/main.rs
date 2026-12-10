@@ -63,7 +63,7 @@ fn main() -> ExitCode {
         return ExitCode::from(64);
     }
     if print_pins {
-        let v: Value = match serde_json::from_slice(&raw) {
+        let v: Value = match mcp_guard_cli::strict_json::from_slice(&raw) {
             Ok(v) => v,
             Err(e) => {
                 eprintln!("malformed JSON: {e}");

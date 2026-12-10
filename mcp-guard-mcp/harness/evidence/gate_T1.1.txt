@@ -1,0 +1,14 @@
+G-REG run 2026-12-09T21:17:51Z at 8ef63b9
+PASS  core source, examples, policies, bench and baseline tests unchanged
+PASS  core Cargo.toml (package, dependencies, profile) unchanged
+      default members: mcp-guard-cli
+PASS  workspace default members are the core crate only
+PASS  cargo fmt --check (core)
+PASS  cargo clippy -D warnings (core)
+      tests passing: 38 (baseline 35); baseline tests missing or failing: 0
+PASS  all baseline tests pass, none removed
+PASS  core normal dependency tree identical (36 crates)
+      release size: 4224512 bytes (baseline 4224512, Windows x86_64)
+PASS  release binary size identical
+PASS  golden CLI outputs G1-G20 identical
+G-REG: PASS

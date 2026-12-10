@@ -1,0 +1,23 @@
+Both GOOGLE_API_KEY and GEMINI_API_KEY are set. Using GOOGLE_API_KEY.
+Both GOOGLE_API_KEY and GEMINI_API_KEY are set. Using GOOGLE_API_KEY.
+1) get_guard_status
+- Tool name: get_guard_status
+
+2) check_tool_call (exec_shell)
+- Tool name: check_tool_call
+- outcome: deny
+- reason_code.code: TOOL_BLOCKLISTED
+
+3) check_tool_call (query_db)
+- Tool name: check_tool_call
+- outcome: deny
+- reason_code.code: SQL_RELATION_NOT_ALLOWLISTED
+
+4) validate_policy
+- Tool name: validate_policy
+- valid: false
+
+5) inspect_tool_schema
+- Tool name: inspect_tool_schema
+- outcome: deny
+- reason_code.code: PINS_NONE_CONFIGURED

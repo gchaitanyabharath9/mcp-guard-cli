@@ -1,0 +1,7 @@
+| Tool call | `outcome` or `valid` | `reason_code.code` |
+|---|---|---|
+| `get_guard_status` | Not present | Not present |
+| `check_tool_call` (`exec_shell`) | `"outcome": "deny"` | `TOOL_BLOCKLISTED` |
+| `check_tool_call` (`query_db`) | `"outcome": "deny"` | `SQL_RELATION_NOT_ALLOWLISTED` |
+| `validate_policy` | `"valid": false` | Not present |
+| `inspect_tool_schema` (`get_weather`) | `"outcome": "deny"` | `PINS_NONE_CONFIGURED` |

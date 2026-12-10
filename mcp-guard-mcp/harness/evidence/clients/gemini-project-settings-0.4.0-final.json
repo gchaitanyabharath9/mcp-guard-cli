@@ -1,0 +1,1 @@
+{"security":{"auth":{"selectedType":"gemini-api-key"}},"mcpServers":{"guard":{"command":"python","args":["tap.py","mcp-guard-mcp.exe","--policy","policy.yaml"],"env":{"TAP_LOG":"gemini.tap.log"},"trust":true}}}

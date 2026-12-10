@@ -1,19 +1,26 @@
 [package]
 name = "mcp-guard-cli"
-version = "0.3.1"
+version = "0.4.0"
 edition = "2021"
-rust-version = "1.88"
+rust-version = "1.89"
 authors = ["Chaitanya Bharath Gopu"]
 license = "Apache-2.0"
 description = "Deterministic pre-execution policy gate for Model Context Protocol (MCP) tool calls: tool allow/deny lists and AST-based read-only SQL checks."
 repository = "https://github.com/gchaitanyabharath9/mcp-guard-cli"
-keywords = ["mcp", "security", "policy", "sql", "rust"]
+keywords = ["mcp", "security", "policy", "sql", "llm"]
 categories = ["command-line-utilities", "development-tools"]
+# Package only these files, so stray files (for example untracked notes under docs/) are never
+# published (audit R-02). The list reproduces the 0.4.0 package contents.
+include = [
+    "/.gitattributes", "/.gitignore", "/.github/**", "/CHANGELOG.md", "/CITATION.cff",
+    "/CONTRIBUTING.md", "/LICENSE", "/README.md", "/SECURITY.md", "/Cargo.toml", "/Cargo.lock",
+    "/bench/*.py", "/docs/img/*.png", "/examples/*", "/policies/*.yaml", "/src/*.rs", "/tests/*.rs",
+]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-serde_yaml = "0.9"
+serde-saphyr = { version = "3", default-features = false, features = ["deserialize"] }
 sha2 = "0.10"
 sqlparser = { version = "0.64", features = ["visitor"] }
 

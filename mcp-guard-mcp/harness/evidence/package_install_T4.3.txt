@@ -1,0 +1,48 @@
+# T4.3 server package and install verification, 2026-12-09T21:53:28Z
+pkg: .cargo_vcs_info.json
+pkg: Cargo.lock
+pkg: Cargo.toml
+pkg: Cargo.toml.orig
+pkg: README.md
+pkg: src\bounded.rs
+pkg: src\codes.rs
+pkg: src\lib.rs
+pkg: src\main.rs
+pkg: src\server.rs
+pkg: tests\adapter.rs
+pkg: tests\codes.rs
+pkg: tests\fixtures\example.yaml
+pkg: tests\fixtures\example_pinned.yaml
+pkg: tests\fixtures\golden\GOLDEN.txt
+pkg: tests\fixtures\golden\in1.json
+pkg: tests\fixtures\golden\in10.json
+pkg: tests\fixtures\golden\in11.json
+pkg: tests\fixtures\golden\in12.json
+pkg: tests\fixtures\golden\in13.json
+pkg: tests\fixtures\golden\in14.json
+pkg: tests\fixtures\golden\in15.json
+pkg: tests\fixtures\golden\in16.json
+pkg: tests\fixtures\golden\in17.json
+pkg: tests\fixtures\golden\in18.json
+pkg: tests\fixtures\golden\in19.json
+pkg: tests\fixtures\golden\in2.json
+pkg: tests\fixtures\golden\in3.json
+pkg: tests\fixtures\golden\in4.json
+pkg: tests\fixtures\golden\in5.json
+pkg: tests\fixtures\golden\in6.json
+pkg: tests\fixtures\golden\in7.json
+pkg: tests\fixtures\golden\in8.json
+pkg: tests\fixtures\golden\in9.json
+pkg: tests\fixtures\tools_list_approved.json
+pkg: tests\fixtures\tools_list_tampered.json
+pkg: tests\fixtures_sync.rs
+pkg: tests\fuzz.rs
+pkg: tests\stdio.rs
+cargo package --locked (verify against crates.io mcp-guard-cli 0.3.1): PASS
+packaged crate tests run outside the repository: 54 passed, 0 failed
+crates.io mcp-guard-cli 0.3.1 src/ and Cargo.toml.orig vs local: identical ignoring CRLF
+installed bin/: mcp-guard-mcp.exe* 
+version: mcp-guard-mcp 0.1.0
+installed binary smoke: "reason":"tool is on the blocklist"
+installed exit on missing policy: 64
+installed size bytes: 6567936

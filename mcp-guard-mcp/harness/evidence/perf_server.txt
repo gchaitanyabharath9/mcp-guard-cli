@@ -1,0 +1,19 @@
+# mcp-guard-mcp release build with BoundedTransport (32 pending), 2026-12-09T21:47:09Z, Windows 11, 32 logical CPUs; python client over stdio pipes, client overhead included
+startup to initialize reply, n=30: p50=19.88 ms p95=45.13 ms max=96.87 ms
+round-trip blocklisted, n=2000 sequential: p50=124 us p95=194 us p99=395 us
+round-trip sql_allowed, n=2000 sequential: p50=168 us p95=306 us p99=494 us
+round-trip sql_denied, n=2000 sequential: p50=137 us p95=243 us p99=522 us
+throughput pipelined sql_allowed, n=20000: 5781 calls/s
+memory: working set after init 6.0 MiB; after 26600 calls 9.1 MiB; peak 9.2 MiB; peak private 3.7 MiB
+exit 0
+throughput pipelined sql_allowed, n=80000: 24887 calls/s
+memory: working set after init 5.8 MiB; after 86600 calls 9.3 MiB; peak 9.5 MiB; peak private 3.9 MiB
+before the bound (same harness): 80000 pipelined -> peak working set 479.5 MiB; 20000 -> 117.2 MiB
+# second sample, 2026-12-09T21:47:43Z
+startup to initialize reply, n=30: p50=19.38 ms p95=27.62 ms max=33.03 ms
+round-trip blocklisted, n=2000 sequential: p50=124 us p95=237 us p99=381 us
+round-trip sql_allowed, n=2000 sequential: p50=172 us p95=282 us p99=364 us
+round-trip sql_denied, n=2000 sequential: p50=172 us p95=385 us p99=587 us
+throughput pipelined sql_allowed, n=20000: 9416 calls/s
+memory: working set after init 6.0 MiB; after 26600 calls 9.3 MiB; peak 9.5 MiB; peak private 3.9 MiB
+exit 0

@@ -1,0 +1,24 @@
+# Golden CLI outputs, baseline d1ac55e (v0.3.1 + CI-only commits), release build, Windows x86_64
+# format: case | args | exit | stdout (stderr for exit 64)
+G1 | --policy policies/example.yaml | 2 | {"allow":false,"reason":"tool is on the blocklist","tool":"exec_shell","request_sha256":"ad99a839180b2db317318ed66625b893327af91c864ed4741ac1ead996ae06b5"}
+G2 | --policy policies/example.yaml | 0 | {"allow":true,"reason":"permitted by policy","tool":"get_weather","request_sha256":"38fe2bb962c0c4141cdeeb24004cb4d583c6c1eff22bafb753e25986a00d4cf7"}
+G3 | --policy policies/example.yaml | 2 | {"allow":false,"reason":"tool is not on the allowlist (default deny)","tool":"unknown_tool","request_sha256":"2564b572988802c268eeba72a271f31654118cf69094e14e3abdffc749513b7f"}
+G4 | --policy policies/example.yaml | 0 | {"allow":true,"reason":"permitted by policy","tool":"query_db","request_sha256":"11c834ba99810546891f4e6979aa25703f4ed6d70ddbf17dd71bc63f95e2076c"}
+G5 | --policy policies/example.yaml | 2 | {"allow":false,"reason":"relation 'users' is not allowlisted","tool":"query_db","request_sha256":"e80520a554bcd5c795fe4baf65cd33e5fce35b07e308dd5d69c79babe3ea8c54"}
+G6 | --policy policies/example.yaml | 2 | {"allow":false,"reason":"blocked function 'pg_read_file'","tool":"query_db","request_sha256":"e7532562a4367a2ee2cd559187972618903c1c3bc14c74dc0818a7712b601fa3"}
+G7 | --policy policies/example.yaml | 2 | {"allow":false,"reason":"missing SQL argument 'query'","tool":"query_db","request_sha256":"0766c4ca684f2d5b8e3fcac182eaaefc86bdbef5257f3190341829a9e69bb824"}
+G8 | --policy policies/example.yaml | 2 | {"allow":false,"reason":"malformed JSON: expected ident at line 1 column 2","tool":null,"request_sha256":"7ccfa1fbf3940e6f0c0375d87c0f9235a50514e14cb427bdfaf5077987b26ccf"}
+G9 | --policy policies/example.yaml | 2 | {"allow":false,"reason":"empty JSON-RPC batch","tool":null,"request_sha256":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"}
+G10 | --policy policies/example.yaml | 2 | {"allow":false,"reason":"not a JSON-RPC message object","tool":null,"request_sha256":"73475cb40a568e8da8a045ced110137e159f890ac4da883b6b17dc651b3a8049"}
+G11 | --policy policies/example.yaml | 0 | {"allow":true,"reason":"not a tools/call request","tool":null,"request_sha256":"b9e9dd030c7c21f7951be2c67c4f74cf2ef76960e7355887b6afa33c074df553"}
+G12 | --policy policies/example.yaml | 2 | {"allow":false,"reason":"batch item 1: tool is on the blocklist","tool":"exec_shell","request_sha256":"e4992e50810c7d04d9771d60dbedb59ee691fcde910c8b9ae879d97ecbc92d12"}
+G13 | --policy policies/example.yaml | 2 | {"allow":false,"reason":"tools/call without params.name","tool":null,"request_sha256":"0679d6459505045e828bb6c7eb090fb21162b43f0e0585b0cc5cead25ad15998"}
+G14 | --policy policies/example_pinned.yaml --tools-list | 0 | {"allow":true,"reason":"all callable tools match their pins","tool":null,"request_sha256":"d9eedc33ab34fc4e2e072ba4c26a8fa079394f1798c782ecc4885a24be6f6ad7"}
+G15 | --policy policies/example_pinned.yaml --tools-list | 2 | {"allow":false,"reason":"'query_db' changed since approval (pinned a39df8a757dcea3f3dd9de388d1ab0b6c12fc0af721721e182bdcfaa0771a423, got 9b1626d4e05a44a75e413423a4cb38e73399358ba62d6cef930ea18dd63572fa)","tool":null,"request_sha256":"b5635831a799a8b8ff43facac1f3d34ee539fe6c7110cc6d7f785087e9e3346f"}
+G16 | --policy policies/example.yaml --tools-list | 2 | {"allow":false,"reason":"no pins configured","tool":null,"request_sha256":"d9eedc33ab34fc4e2e072ba4c26a8fa079394f1798c782ecc4885a24be6f6ad7"}
+G17 | --policy policies/example.yaml --print-pins | 0 | pins:
+  get_weather: a3132cb3dab4e9a9a568bdebca19645bd5cb64905d61c7752fd7b6a9c84de6e2
+  query_db: a39df8a757dcea3f3dd9de388d1ab0b6c12fc0af721721e182bdcfaa0771a423
+G18 | --policy nonexistent.yaml | 64 | STDERR: The system cannot find the file specified. (os error 2)
+G19 |  | 64 | STDERR: usage: mcp-guard-cli --policy <policy.yaml> [--pins-file <pins.yaml>] [--tools-list | --print-pins] [message.json]
+G20 | --help | 0 | (usage text on stdout)

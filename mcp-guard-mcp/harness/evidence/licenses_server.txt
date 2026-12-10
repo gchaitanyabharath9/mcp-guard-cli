@@ -1,0 +1,12 @@
+ 60 MIT OR Apache-2.0
+ 20 MIT
+  8 Apache-2.0 OR MIT
+  7 Apache-2.0
+  4 Unlicense OR MIT
+  2 MIT/Apache-2.0
+  2 (MIT OR Apache-2.0) AND Unicode-3.0
+  1 Apache-2.0 WITH LLVM-exception
+  1 MIT OR Apache-2.0 OR LGPL-2.1-or-later
+  1 Apache-2.0 OR BSL-1.0
+  1 Zlib OR Apache-2.0 OR MIT
+  1 Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT

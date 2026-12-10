@@ -1,0 +1,85 @@
+name: mcp-server
+# Builds and tests the optional nested crate mcp-guard-mcp on its own lockfile.
+# It does not touch the root crate's build, package or release.
+on:
+  push:
+    branches: [main]
+    paths: ["mcp-guard-mcp/**", "src/**", "policies/**", "examples/**", "Cargo.toml", ".github/workflows/mcp-server.yml"]
+  pull_request:
+    paths: ["mcp-guard-mcp/**", "src/**", "policies/**", "examples/**", "Cargo.toml", ".github/workflows/mcp-server.yml"]
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: always
+defaults:
+  run:
+    working-directory: mcp-guard-mcp
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: mcp-guard-mcp
+      - run: cargo test --locked --all-targets
+      - run: cargo test --locked --release --test fuzz
+        env:
+          FUZZ_ITERS: "20000"
+      - run: cargo build --locked --release
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: mcp-guard-mcp
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+  msrv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: "1.89"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: mcp-guard-mcp
+      - run: cargo test --locked --all-targets
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - run: cargo install cargo-audit --locked
+      - run: cargo audit
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: mcp-guard-mcp
+      # publish = false: list the files that would ship and check the root package is unaffected.
+      - run: cargo package --list --locked --allow-dirty
+      - run: cargo package --list --locked --allow-dirty | (! grep -q '^mcp-guard-mcp/')
+        working-directory: .
