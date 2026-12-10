@@ -1,6 +1,10 @@
 # Changelog
 
-## 0.4.0 - unreleased
+## 0.4.0 - 2026-12-10
+
+**Upgrade from 0.3.x.** Versions up to 0.3.1 allow a blocked tool or a write query hidden behind a
+repeated JSON key, and quote SQL text (including string literals) in parse errors. Both are fixed
+here; 0.3.x is no longer supported.
 - **YAML parser replaced:** `serde_yaml` 0.9 (deprecated) and its C-translated `unsafe-libyaml`
   (unmaintained, RUSTSEC-2024-0449) are replaced by `serde-saphyr` 3, written in safe Rust.
 - **Hostile-policy hardening:** a policy file is parsed with a budget (nesting depth 32, one

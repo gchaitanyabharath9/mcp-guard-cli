@@ -8,9 +8,8 @@ Please report security vulnerabilities privately via GitHub Security Advisories 
 
 | Version | Supported |
 |---|---|
-| 0.4.x (unreleased) | yes |
-| 0.3.1 | security fixes considered; 0.1.0 to 0.3.1 can crash on very long SQL operator chains (fixed in 0.4.0) |
-| older | no |
+| 0.4.x | yes |
+| 0.3.x and older | no: upgrade to 0.4.0. Up to 0.3.1, a repeated JSON key can hide a blocked tool or a write query (allowed), SQL parse errors quote the SQL text, and very long SQL operator chains crash the process |
 
 ## Scope
 
