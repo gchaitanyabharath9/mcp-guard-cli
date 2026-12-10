@@ -1,0 +1,6 @@
+# supply-chain checks on cli/yaml-saphyr, 2026-12-10T00:21:59Z
+root: cargo audit: 53 lockfile crates, no vulnerabilities, no warnings
+server: cargo audit: 120 lockfile crates, no vulnerabilities, no warnings
+server: cargo deny check licenses advisories: ok, ok
+SBOM: sbom_server.json, CycloneDX, 108 components
+server cargo package: blocked until mcp-guard-cli 0.4.0 is on crates.io (R-23); cargo package --list: ok

@@ -1,0 +1,1 @@
+{"mcpServers":{"guard":{"command":"python","args":["C:/tmp/mcp-e2e/tap.py","C:/tmp/mcp-guard-cli-ext/mcp-guard-mcp/target/release/mcp-guard-mcp.exe","--policy","C:/tmp/mcp-guard-cli-ext/policies/example.yaml"],"env":{"TAP_LOG":"C:/tmp/mcp-e2e/gemini.log"},"trust":false}}}

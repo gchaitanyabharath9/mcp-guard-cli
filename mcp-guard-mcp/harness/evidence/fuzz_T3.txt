@@ -1,0 +1,4 @@
+fuzz protocol: 2000 mutated frames, 194 JSON-RPC lines out, exit ExitStatus(ExitStatus(0))
+fuzz request_text: 20000 iters, 20000 evaluated, 0 adapter errors, 123.4191ms
+fuzz validate_policy: 20000 iters in 153.6953ms
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s

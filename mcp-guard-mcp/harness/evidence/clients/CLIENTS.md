@@ -1,0 +1,31 @@
+# Real-client verification (2026-12-09)
+
+Server: `mcp-guard-mcp` 0.1.0 release build, policy `policies/example.yaml`. Each client launched the
+server through `tap.py`, a transparent stdio relay that logs both directions. Config was passed per
+invocation (`--mcp-config`, `-c`) or project-local (`C:/tmp/mcp-e2e/.gemini/settings.json`). No global
+client configuration was changed.
+
+| Client | Negotiated | Discovery | Tool calls | Result |
+|---|---|---|---|---|
+| Codex CLI 0.162.1 | 2025-06-18 (initialize) | tools/list, 4 tools | 5 tools/call, all answered, 0 isError | PASS |
+| Claude Code 2.1.319 | 2026-07-28 (`server/discover` probe, then tools/list) | tools/list answered | none: the CLI's login has expired (`claude auth login` needed) | BLOCKED (owner re-auth) |
+| Gemini CLI 0.21.3 | 2025-11-25 (initialize) | tools/list answered | none: no Gemini auth method configured | BLOCKED (owner auth config) |
+
+Codex reported, per call: exec_shell deny TOOL_BLOCKLISTED; query_db deny SQL_RELATION_NOT_ALLOWLISTED;
+validate_policy valid=false; inspect_tool_schema deny PINS_NONE_CONFIGURED (core `evaluate_tools_list`
+denies when no pins are configured; `list_status` separately reports the allowlist position).
+
+What this shows: three real clients complete the handshake with three different protocol versions and
+discover the four tools; one client drove all five calls end to end. What it does not show: enforcement.
+The server is advisory; a model reading a "deny" and not proceeding is model behaviour, not a control.
+
+## Audit re-run (2026-12-10)
+
+During the post-implementation audit, Codex CLI 0.162.1 was run again with the same prompt and
+per-invocation `-c mcp_servers.guard.*` config against the `cli/yaml-saphyr` server build (core 0.4.0,
+commit 86211d0). It negotiated 2025-06-18 and made 5 tools/call, 0 isError; results matched the table
+above. Files: `codex-0.162.1-at-86211d0.tap.log`, `codex-0.162.1-at-86211d0.answer.txt` (client config
+warnings removed). Claude Code (`loggedIn: false`) and Gemini (no auth) remained BLOCKED.
+
+The `*.tap.log` files were untracked before this date because the root `.gitignore` ignores `*.log`;
+the `.gitignore` in this folder re-includes them.

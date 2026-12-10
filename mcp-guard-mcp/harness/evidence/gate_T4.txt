@@ -1,0 +1,23 @@
+G-REG v2 run 2026-12-09T21:59:13Z at 30cfbf7 +uncommitted
+PASS  root Cargo.toml and Cargo.lock byte-identical to baseline
+PASS  production source, examples, policies, bench, docs, CI workflow and metadata unchanged
+PASS  the five baseline test files unchanged
+PASS  cargo fmt --check (root)
+PASS  cargo clippy --locked --all-targets -D warnings (root)
+      tests passing: 38 (baseline 35); baseline tests missing or failing: 0
+PASS  cargo test --locked --all-targets: all baseline tests pass
+      direct normal dependencies: 5 (baseline 5)
+PASS  five direct dependencies
+PASS  root normal dependency tree identical (36 crates, all targets)
+      release size: 4224512 bytes (baseline 4224512, Windows x86_64); sha256 d5aaa1be01e6c79a... (provenance only)
+PASS  release binary size identical
+PASS  golden CLI outputs G1-G20 identical (release build)
+      cargo install --path . installed: mcp-guard-cli.exe 
+PASS  cargo install --path . installs only mcp-guard-cli, golden outputs identical
+      package files: 42 (baseline 40); added: .github/workflows/mcp-server.yml tests/default_allow.rs ; changed: *./.cargo_vcs_info.json *./.github/workflows/release.yml *./Cargo.toml ; lost: none
+PASS  core package: no lost files, only approved additions/changes, nested crate excluded
+      normalized Cargo.toml diff: > name = "default_allow"|> path = "tests/default_allow.rs"|> |> [[test]]|
+PASS  packaged Cargo.toml differs only by the generated [[test]] entry for default_allow
+PASS  packaged Cargo.toml.orig byte-identical to baseline
+PASS  packaged Cargo.lock byte-identical to baseline
+G-REG v2: PASS

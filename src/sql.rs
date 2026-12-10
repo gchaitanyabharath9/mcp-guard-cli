@@ -86,8 +86,54 @@ impl Visitor for Collector {
     }
 }
 
+/// SQL arguments longer than this are rejected before parsing.
+pub const MAX_SQL_BYTES: usize = 1024 * 1024;
+
+/// SQL up to this length is checked on the caller's thread. Its parse tree is at most about
+/// 2,000 levels deep, well inside a 1 MiB stack.
+const INLINE_SQL_BYTES: usize = 4 * 1024;
+
+/// Stack reserved per byte of SQL when checking longer input on its own thread.
+///
+/// Operator, cast, subscript and `UNION` chains are parsed in a loop into a left-deep tree,
+/// so tree depth grows with input length and is not limited by the parser's recursion limit.
+/// The tree is then walked and dropped recursively. Measured worst case (sqlparser 0.64,
+/// debug build): about 95 bytes of stack per byte of SQL. 256 leaves a margin. The stack is
+/// reserved address space; pages are committed only as they are used.
+const STACK_BYTES_PER_SQL_BYTE: usize = 256;
+
 /// Returns the sorted list of relations the query reads, or the reason it was rejected.
+///
+/// Input longer than [`MAX_SQL_BYTES`] is rejected. Input longer than 4 KiB is checked on a
+/// dedicated thread whose stack is sized from its length, so a deeply chained expression
+/// cannot overflow the caller's stack. If that thread cannot be started or fails, the query
+/// is rejected.
 pub fn validate_read_only_sql(
+    sql: &str,
+    allowed_relations: &HashSet<String>,
+) -> Result<Vec<String>, String> {
+    if sql.len() > MAX_SQL_BYTES {
+        return Err(format!("SQL argument exceeds {MAX_SQL_BYTES} bytes"));
+    }
+    if sql.len() <= INLINE_SQL_BYTES {
+        return check_read_only_sql(sql, allowed_relations);
+    }
+    let stack = 1024 * 1024 + sql.len() * STACK_BYTES_PER_SQL_BYTE;
+    std::thread::scope(|s| {
+        match std::thread::Builder::new()
+            .name("mcp-guard-sql".into())
+            .stack_size(stack)
+            .spawn_scoped(s, || check_read_only_sql(sql, allowed_relations))
+        {
+            Ok(h) => h
+                .join()
+                .unwrap_or_else(|_| Err("SQL check could not run: checker failed".into())),
+            Err(e) => Err(format!("SQL check could not run: {e}")),
+        }
+    })
+}
+
+fn check_read_only_sql(
     sql: &str,
     allowed_relations: &HashSet<String>,
 ) -> Result<Vec<String>, String> {
