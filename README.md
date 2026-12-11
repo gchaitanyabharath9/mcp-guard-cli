@@ -34,6 +34,13 @@ echo '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"exec_shell
 # {"allow":false,"reason":"tool is on the blocklist","tool":"exec_shell","request_sha256":"…"}   (exit code 2)
 ```
 
+With Docker (image published from version tags; it also contains the optional `mcp-guard-mcp` server):
+
+```bash
+echo '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"exec_shell","arguments":{}}}' \
+  | docker run --rm -i -v "$PWD/policies:/work:ro" ghcr.io/gchaitanyabharath9/mcp-guard-cli --policy /work/example.yaml
+```
+
 Exit codes: `0` allow, `2` deny, `64` usage/config error. As a library: `mcp_guard_cli::evaluate(&policy, request_bytes) -> Decision`.
 
 ```yaml
