@@ -7,6 +7,8 @@ authors = ["Chaitanya Bharath Gopu"]
 license = "Apache-2.0"
 description = "Deterministic pre-execution policy gate for Model Context Protocol (MCP) tool calls: tool allow/deny lists and AST-based read-only SQL checks."
 repository = "https://github.com/gchaitanyabharath9/mcp-guard-cli"
+homepage = "https://github.com/gchaitanyabharath9/mcp-guard-cli"
+documentation = "https://docs.rs/mcp-guard-cli"
 keywords = ["mcp", "security", "policy", "sql", "llm"]
 categories = ["command-line-utilities", "development-tools"]
 # Package only these files, so stray files (for example untracked notes under docs/) are never

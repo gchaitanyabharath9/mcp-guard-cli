@@ -4,7 +4,7 @@ An optional MCP server for [mcp-guard-cli](https://crates.io/crates/mcp-guard-cl
 client ask, over stdio, what mcp-guard-cli's policy says about a proposed tool call.
 
 **It is advisory.** The server never executes, blocks or forwards the tool call it evaluates, and it
-is not a firewall or an inline gateway. A client or model that receives a "deny" may still go ahead.
+does not sit in the request path. A client or model that receives a "deny" may still go ahead.
 For enforcement, put `mcp-guard-cli` itself in the request path.
 
 Status: 0.1.0, not published. `publish = false` in Cargo.toml.
