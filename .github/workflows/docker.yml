@@ -77,8 +77,12 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then v="$INPUT_VERSION"; else v="${GITHUB_REF_NAME#v}"; fi
           grep -q "^version = \"$v\"$" Cargo.toml || { echo "Cargo.toml version is not $v"; exit 1; }
           git rev-parse -q --verify "refs/tags/v$v" >/dev/null || { echo "no tag v$v"; exit 1; }
-          git diff --quiet "v$v" HEAD -- src mcp-guard-mcp/src Cargo.toml Cargo.lock mcp-guard-mcp/Cargo.toml mcp-guard-mcp/Cargo.lock policies \
+          git diff --quiet "v$v" HEAD -- src mcp-guard-mcp/src Cargo.lock mcp-guard-mcp/Cargo.toml mcp-guard-mcp/Cargo.lock policies \
             || { echo "code differs from tag v$v; publish from the tag instead"; exit 1; }
+          # Cargo.toml may differ only in crates.io link metadata (homepage, documentation).
+          meta='^(homepage|documentation) = '
+          diff <(git show "v$v:Cargo.toml" | grep -Ev "$meta") <(grep -Ev "$meta" Cargo.toml) \
+            || { echo "Cargo.toml differs from tag v$v beyond link metadata"; exit 1; }
           echo "version=$v" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
