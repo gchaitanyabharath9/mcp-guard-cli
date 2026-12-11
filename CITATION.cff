@@ -3,7 +3,7 @@ message: "If you use this software, please cite it as below."
 type: software
 title: "mcp-guard-cli"
 abstract: "Deterministic pre-execution policy gate for Model Context Protocol (MCP) tool calls: tool allow/deny lists and AST-based read-only SQL checks."
-version: "0.4.0"
+version: "0.4.1"
 license: Apache-2.0
 repository-code: "https://github.com/gchaitanyabharath9/mcp-guard-cli"
 authors:

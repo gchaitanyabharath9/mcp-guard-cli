@@ -481,7 +481,7 @@ pub fn guard_status(active: &ActivePolicy, protocol_versions: &[String]) -> Valu
 /// Version of the core this binary was built against (pinned with `=` in Cargo.toml; a test
 /// checks the two agree).
 pub fn mcp_core_version() -> &'static str {
-    "0.4.0"
+    "0.4.1"
 }
 
 #[cfg(test)]
