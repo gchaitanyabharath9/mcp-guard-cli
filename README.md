@@ -13,7 +13,7 @@ Given a policy file and one JSON-RPC request, it prints an allow/deny decision. 
 - **Optional MCP server** ([`mcp-guard-mcp`](mcp-guard-mcp/README.md)): ask the same questions from any MCP client; it never runs the tool
 - **Small**: one 5.2 MB binary, no runtime to install; CI on Linux, macOS and Windows
 
-It is a checker, not a firewall or gateway: the host that runs tools must act on the decision.
+It returns a decision and enforces nothing by itself: the host that runs tools must act on the decision.
 
 ## What it checks
 
@@ -26,6 +26,8 @@ It is a checker, not a firewall or gateway: the host that runs tools must act on
 | Other JSON-RPC methods | pass through (this gate guards tool execution only) |
 
 ## Use
+
+Install from crates.io with `cargo install --locked mcp-guard-cli`, or build from source:
 
 ```bash
 cargo build --release
@@ -81,7 +83,7 @@ Limits, stated plainly:
 
 `cargo test`: 52 tests. The 35 carried over from 0.3.x are: 13 adversarial gate tests, including 23 adversarial SQL strings; 5 for batches and non-object JSON; 10 for tool pinning; 4 for `--pins-file`; 3 deterministic robustness tests that feed 40,000 random and mutated inputs and a 100,000-level nested array and require no panic and a deny for malformed input; this is not a coverage-guided fuzzer) (subquery/`EXISTS`/`UNION`/derived-table/`JOIN`/CTE escapes, stacked statements, DML/DDL/`COPY`, dangerous functions, `SELECT INTO`, locking clauses). Added in 0.4.0: 3 for the default-allow mode, 5 for YAML parsing (malformed and hostile policies, merge keys, accepted shapes, pins files) and 4 for long SQL operator chains (no stack overflow; SQL over 1 MiB denied). After the 2026-12-10 security review: 5 for strict input (a repeated JSON key anywhere in a request or `tools/list` response is denied; SQL parse errors give the position, never the SQL text).
 
-`cargo run --release --example bench` (Intel i9-13950HX, 32 GB, Windows 11, rustc 1.97.1; 50,000 iterations after warm-up, in-process; median of 5 runs, 0.4.0, 2026-12-10):
+`cargo run --release --example bench`, on one machine (Intel i9-13950HX, 32 GB, Windows 11, rustc 1.97.1; 50,000 iterations after warm-up, in-process; median of 5 runs, 0.4.0, 2026-12-10):
 
 | case | p50 | p95 | p99 |
 | :--- | ---: | ---: | ---: |
@@ -93,7 +95,7 @@ The release binary is 5,189,632 bytes (about 5.2 MB; Windows x86_64, 0.4.0). The
 
 ### Compared with a Python baseline
 
-`bench/guard_baseline.py` implements comparable rules in idiomatic Python (`sqlglot` for SQL, `hashlib` for the digest; semantics are comparable, not byte-identical). Same three requests, same machine, Python 3.14.11 with sqlglot 30.39.0 (median of 3 runs, 2026-12-10):
+`bench/guard_baseline.py` implements comparable rules in idiomatic Python (`sqlglot` for SQL, `hashlib` for the digest; semantics are comparable, not byte-identical). Same three requests on the same one machine, Python 3.14.11 with sqlglot 30.39.0 (median of 3 runs, 2026-12-10):
 
 | case | Rust p50 | Python p50 | ratio |
 | :--- | ---: | ---: | ---: |
@@ -101,7 +103,7 @@ The release binary is 5,189,632 bytes (about 5.2 MB; Windows x86_64, 0.4.0). The
 | allowed `SELECT` with filter and `ORDER BY` | 13.0 µs | 245 µs | 19x |
 | blocked SQL (subquery escape) | 7.7 µs | 162 µs | 21x |
 
-Process per request (`bench/spawn.py`, 30 runs, includes spawn): Rust p50 10.4 ms / peak RSS 6 MB; Python p50 207 ms / peak RSS 35 MB. Reproduce with `python bench/guard_baseline.py` and `python bench/spawn.py` (needs `pip install sqlglot psutil`).
+Process per request, on one machine (`bench/spawn.py`, 30 runs, includes spawn): Rust p50 10.4 ms / peak RSS 6 MB; Python p50 207 ms / peak RSS 35 MB. Reproduce with `python bench/guard_baseline.py` and `python bench/spawn.py` (needs `pip install sqlglot psutil`).
 
 ![Rust gate vs Python baseline](docs/img/post1-fig3-bench.png)
 
@@ -109,12 +111,12 @@ Process per request (`bench/spawn.py`, 30 runs, includes spawn): Rust p50 10.4 m
 
 `mcp-guard-mcp/` is a separate, unpublished crate: an MCP stdio server that offers this crate's checks
 as advisory tools (`check_tool_call`, `validate_policy`, `inspect_tool_schema`, `get_guard_status`).
-It never executes the tool it evaluates and is not a gateway or firewall. See
+It never executes the tool it evaluates and does not sit in the request path. See
 [mcp-guard-mcp/README.md](mcp-guard-mcp/README.md).
 
 ## Limits
 
-- It enforces policy only if your MCP client or gateway routes `tools/call` requests through it.
+- It enforces policy only if your MCP client or proxy routes `tools/call` requests through it.
 - It validates SQL *syntax and referenced relations*, not row-level permissions or query cost. Keep database credentials least-privileged as well.
 - Only the PostgreSQL dialect is parsed. A statement that fails to parse is denied.
 - It does not detect prompt injection in natural language.
