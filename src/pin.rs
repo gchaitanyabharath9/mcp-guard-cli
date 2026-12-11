@@ -5,7 +5,6 @@
 //! description or schema after approval changes the fingerprint.
 
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 
 fn canonical(v: &Value, out: &mut String) {
     match v {
@@ -53,8 +52,5 @@ pub fn fingerprint(tool: &Value) -> Option<(String, String)> {
         tool.get("inputSchema").cloned().unwrap_or(Value::Null),
     );
     canonical(&Value::Object(m), &mut s);
-    Some((
-        name.to_string(),
-        format!("{:x}", Sha256::digest(s.as_bytes())),
-    ))
+    Some((name.to_string(), crate::sha256_hex(s.as_bytes())))
 }
