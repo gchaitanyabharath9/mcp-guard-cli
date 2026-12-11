@@ -1,5 +1,6 @@
 target
 mcp-guard-mcp/target
 .git
-docs
 bench
+docs
+mcp-guard-mcp/harness/evidence
