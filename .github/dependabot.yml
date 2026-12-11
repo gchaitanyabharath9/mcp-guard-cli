@@ -8,6 +8,14 @@ updates:
       cargo:
         patterns: ["*"]
     open-pull-requests-limit: 5
+  - package-ecosystem: cargo
+    directory: /mcp-guard-mcp
+    schedule:
+      interval: monthly
+    groups:
+      cargo-mcp-server:
+        patterns: ["*"]
+    open-pull-requests-limit: 5
   - package-ecosystem: github-actions
     directory: /
     schedule:

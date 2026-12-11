@@ -13,6 +13,14 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 
+/// Lowercase hex SHA-256 of `bytes`.
+pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum DefaultAction {
@@ -117,7 +125,7 @@ fn decide(allow: bool, reason: impl Into<String>, tool: Option<String>, sha: Str
 /// Evaluate one raw JSON-RPC request. Non-`tools/call` methods pass through
 /// (this gate only guards tool execution).
 pub fn evaluate(policy: &Policy, raw: &[u8]) -> Decision {
-    let sha = format!("{:x}", Sha256::digest(raw));
+    let sha = sha256_hex(raw);
     let parsed: Value = match strict_json::from_slice(raw) {
         Ok(v) => v,
         Err(e) => return decide(false, format!("malformed JSON: {e}"), None, sha),
@@ -197,7 +205,7 @@ fn evaluate_one(policy: &Policy, req: &Value, sha: String) -> Decision {
 ///
 /// Pagination: each response page is checked on its own; the caller must feed every page.
 pub fn evaluate_tools_list(policy: &Policy, raw: &[u8]) -> Decision {
-    let sha = format!("{:x}", Sha256::digest(raw));
+    let sha = sha256_hex(raw);
     let v: Value = match strict_json::from_slice(raw) {
         Ok(v) => v,
         Err(e) => return decide(false, format!("malformed JSON: {e}"), None, sha),
@@ -232,5 +240,19 @@ pub fn evaluate_tools_list(policy: &Policy, raw: &[u8]) -> Decision {
         decide(true, "all callable tools match their pins", None, sha)
     } else {
         decide(false, problems.join("; "), None, sha)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sha256_hex;
+
+    #[test]
+    fn sha256_hex_matches_known_vector() {
+        // FIPS 180-2 test vector for "abc".
+        assert_eq!(
+            sha256_hex(b"abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
     }
 }
