@@ -8,7 +8,7 @@ ARG RUNTIME_IMAGE=gcr.io/distroless/cc-debian12:nonroot@sha256:9dac0a79194e45a7d
 
 # Third-party license texts, generated once from both lockfiles.
 FROM --platform=$BUILDPLATFORM ${RUST_IMAGE} AS licenses
-RUN cargo install --locked cargo-about --version 0.9.3
+RUN cargo install --locked cargo-about --version 0.9.3 --features cli
 WORKDIR /src
 COPY . .
 RUN mkdir /out \
