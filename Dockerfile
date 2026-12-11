@@ -17,11 +17,19 @@ RUN mkdir /out \
 
 FROM --platform=$BUILDPLATFORM ${RUST_IMAGE} AS build
 ARG TARGETARCH
-# Fully static musl binaries, linked with the rust-lld that ships with the toolchain: no C
-# toolchain or cross linker is needed, and the runtime image needs no libc or OpenSSL.
+# Fully static musl binaries, linked with the rust-lld that ships with the toolchain, so the
+# runtime image needs no libc or OpenSSL. clang assembles the small stack-switching routine of
+# the psm crate (used by sqlparser's recursion guard) for either architecture.
 ENV CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld \
-    CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld
+    CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld \
+    CC_x86_64_unknown_linux_musl=clang \
+    CC_aarch64_unknown_linux_musl=clang \
+    AR_x86_64_unknown_linux_musl=llvm-ar \
+    AR_aarch64_unknown_linux_musl=llvm-ar
 RUN set -eu; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends clang llvm; \
+    rm -rf /var/lib/apt/lists/*; \
     case "$TARGETARCH" in \
       amd64) t=x86_64-unknown-linux-musl ;; \
       arm64) t=aarch64-unknown-linux-musl ;; \
