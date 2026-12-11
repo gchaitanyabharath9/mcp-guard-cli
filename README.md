@@ -34,12 +34,20 @@ echo '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"exec_shell
 # {"allow":false,"reason":"tool is on the blocklist","tool":"exec_shell","request_sha256":"…"}   (exit code 2)
 ```
 
-With Docker (image published from version tags; it also contains the optional `mcp-guard-mcp` server):
+With Docker (`linux/amd64` and `linux/arm64`; non-root, distroless; the image also contains the optional `mcp-guard-mcp` server, the example policies, and the license texts of every compiled dependency under `/usr/share/doc/mcp-guard-cli/`):
 
 ```bash
 echo '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"exec_shell","arguments":{}}}' \
   | docker run --rm -i -v "$PWD/policies:/work:ro" ghcr.io/gchaitanyabharath9/mcp-guard-cli --policy /work/example.yaml
 ```
+
+The MCP server from the same image, as an MCP client config entry:
+
+```json
+{"mcpServers":{"guard":{"type":"stdio","command":"docker","args":["run","--rm","-i","-v","/abs/path/policies:/work:ro","--entrypoint","/usr/local/bin/mcp-guard-mcp","ghcr.io/gchaitanyabharath9/mcp-guard-cli","--policy","/work/example.yaml"]}}}
+```
+
+Each published image is tested first by [`docker/e2e.sh`](docker/e2e.sh) on both architectures (policy decisions, pinning, the repeated-key case, the MCP handshake, non-root user, license files) and scanned with Trivy; it carries an SBOM and build provenance.
 
 Exit codes: `0` allow, `2` deny, `64` usage/config error. As a library: `mcp_guard_cli::evaluate(&policy, request_bytes) -> Decision`.
 
