@@ -4,7 +4,7 @@
 # Base images are pinned by digest (multi-arch index); update them with the toolchain.
 
 ARG RUST_IMAGE=rust:1.100.1-slim-bookworm@sha256:e7e97f5b70b6b2ddad4aa07a235d2cf56863618ea254483aebf9e93fbac6f3bc
-ARG RUNTIME_IMAGE=gcr.io/distroless/cc-debian12:nonroot@sha256:9dac0a79194e45a7da0158a9c6da57b217585af0786db3845d1f0ec1a0dd182f
+ARG RUNTIME_IMAGE=gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
 
 # Third-party license texts, generated once from both lockfiles.
 FROM --platform=$BUILDPLATFORM ${RUST_IMAGE} AS licenses
@@ -17,20 +17,16 @@ RUN mkdir /out \
 
 FROM --platform=$BUILDPLATFORM ${RUST_IMAGE} AS build
 ARG TARGETARCH
-ARG BUILDARCH
-ENV CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc \
-    CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=x86_64-linux-gnu-gcc
+# Fully static musl binaries, linked with the rust-lld that ships with the toolchain: no C
+# toolchain or cross linker is needed, and the runtime image needs no libc or OpenSSL.
+ENV CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld \
+    CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld
 RUN set -eu; \
     case "$TARGETARCH" in \
-      amd64) t=x86_64-unknown-linux-gnu; g=x86-64 ;; \
-      arm64) t=aarch64-unknown-linux-gnu; g=aarch64 ;; \
+      amd64) t=x86_64-unknown-linux-musl ;; \
+      arm64) t=aarch64-unknown-linux-musl ;; \
       *) echo "unsupported TARGETARCH $TARGETARCH" >&2; exit 1 ;; \
     esac; \
-    if [ "$TARGETARCH" != "$BUILDARCH" ]; then \
-      apt-get update; \
-      apt-get install -y --no-install-recommends "gcc-$g-linux-gnu" "libc6-dev-$TARGETARCH-cross"; \
-      rm -rf /var/lib/apt/lists/*; \
-    fi; \
     rustup target add "$t"; \
     echo "$t" > /rust-target
 WORKDIR /src

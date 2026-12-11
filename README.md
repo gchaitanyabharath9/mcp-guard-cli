@@ -34,7 +34,7 @@ echo '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"exec_shell
 # {"allow":false,"reason":"tool is on the blocklist","tool":"exec_shell","request_sha256":"…"}   (exit code 2)
 ```
 
-With Docker (`linux/amd64` and `linux/arm64`; non-root, distroless; the image also contains the optional `mcp-guard-mcp` server, the example policies, and the license texts of every compiled dependency under `/usr/share/doc/mcp-guard-cli/`):
+With Docker (`linux/amd64` and `linux/arm64`; static binaries on distroless, non-root, no libc or OpenSSL in the image; the image also contains the optional `mcp-guard-mcp` server, the example policies, and the license texts of every compiled dependency under `/usr/share/doc/mcp-guard-cli/`):
 
 ```bash
 echo '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"exec_shell","arguments":{}}}' \
