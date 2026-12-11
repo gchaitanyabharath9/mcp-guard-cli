@@ -49,6 +49,8 @@ The MCP server from the same image, as an MCP client config entry:
 {"mcpServers":{"guard":{"type":"stdio","command":"docker","args":["run","--rm","-i","-v","/abs/path/policies:/work:ro","--entrypoint","/usr/local/bin/mcp-guard-mcp","ghcr.io/gchaitanyabharath9/mcp-guard-cli","--policy","/work/example.yaml"]}}}
 ```
 
+The same image is on Docker Hub as [`gopuchaitanyabharath/mcp-guard-cli`](https://hub.docker.com/r/gopuchaitanyabharath/mcp-guard-cli).
+
 Each published image is tested first by [`docker/e2e.sh`](docker/e2e.sh) on both architectures (policy decisions, pinning, the repeated-key case, the MCP handshake, non-root user, license files) and scanned with Trivy; it carries an SBOM and build provenance.
 
 Exit codes: `0` allow, `2` deny, `64` usage/config error. As a library: `mcp_guard_cli::evaluate(&policy, request_bytes) -> Decision`.
