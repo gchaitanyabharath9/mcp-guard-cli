@@ -1,7 +1,7 @@
 # Performance record (2026-12-09)
 
 Machine: Windows 11, 32 logical CPUs, shared with the owner's own long-running services
-(quant-execution-gateway and others were consuming CPU during every run). Results are noisy.
+(other long-running services were consuming CPU during every run). Results are noisy.
 
 ## CLI core (examples/bench.rs, unchanged source)
 Baseline (`bench_baseline_rust.txt`) vs candidate (`bench_candidate_rust.txt`, six runs in two sets).
