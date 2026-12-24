@@ -18,8 +18,8 @@ RUN mkdir /out \
 FROM --platform=$BUILDPLATFORM ${RUST_IMAGE} AS build
 ARG TARGETARCH
 # Fully static musl binaries, linked with the rust-lld that ships with the toolchain, so the
-# runtime image needs no libc or OpenSSL. clang assembles the small stack-switching routine of
-# the psm crate (used by sqlparser's recursion guard) for either architecture.
+# runtime image needs no libc or OpenSSL. clang compiles the bundled PostgreSQL parser
+# (libpg_query) and provides libclang for its bindings, for either architecture.
 ENV CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld \
     CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld \
     CC_x86_64_unknown_linux_musl=clang \
