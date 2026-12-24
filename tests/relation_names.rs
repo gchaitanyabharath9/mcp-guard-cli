@@ -51,7 +51,6 @@ fn with_names_still_work_where_postgresql_sees_them() {
         "WITH T AS (SELECT * FROM v_customer_orders) SELECT * FROM t",
         "WITH a AS (SELECT * FROM v_customer_orders), b AS (SELECT * FROM a) SELECT * FROM b",
         "WITH t AS (SELECT * FROM v_customer_orders) SELECT * FROM v_customer_orders WHERE EXISTS (SELECT 1 FROM t)",
-        "WITH RECURSIVE t AS (SELECT id FROM v_customer_orders UNION ALL SELECT id FROM t) SELECT * FROM t",
     ]);
 }
 
@@ -119,4 +118,16 @@ fn a_function_in_from_is_not_hidden() {
         "SELECT * FROM v_customer_orders, LATERAL dblink('h', 'SELECT 1') AS t(x int)",
         "SELECT * FROM v_customer_orders CROSS JOIN LATERAL lo_import('/etc/hostname') x",
     ]);
+}
+
+#[test]
+fn a_recursive_with_name_is_visible_in_its_own_body_when_permitted() {
+    let allowed: HashSet<String> = ["v_customer_orders".to_string()].into();
+    let options = mcp_guard_cli::sql::SqlOptions {
+        allow_recursive: true,
+        ..Default::default()
+    };
+    let sql = "WITH RECURSIVE t AS (SELECT id FROM v_customer_orders UNION ALL SELECT id FROM t) SELECT * FROM t";
+    let read = mcp_guard_cli::sql::validate_read_only_sql_with(sql, &allowed, &options);
+    assert_eq!(read, Ok(vec!["v_customer_orders".to_string()]));
 }

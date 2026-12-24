@@ -7,7 +7,7 @@
 Given a policy file and one JSON-RPC request, it prints an allow/deny decision. There is no model call, no network access and no clock, so identical inputs always produce identical decisions. Every decision carries the SHA-256 of the exact request bytes for audit logging.
 
 - **Tool allowlist and blocklist**, deny by default
-- **Read-only SQL rules**: one `SELECT`, allowlisted tables only, dangerous functions rejected
+- **Read-only SQL rules**: one `SELECT`, allowlisted tables and functions only
 - **Tool pinning**: a changed tool description or input schema fails closed
 - **Strict input**: a repeated JSON key anywhere in a request is denied, so the call checked is the call executed
 - **Optional MCP server** ([`mcp-guard-mcp`](mcp-guard-mcp/README.md)): ask the same questions from any MCP client; it never runs the tool
@@ -22,7 +22,7 @@ It returns a decision and enforces nothing by itself: the host that runs tools m
 | Tool blocklist / allowlist | `blocked_tools` always wins; `default_action: deny` rejects unlisted tools |
 | Malformed input | invalid JSON, a JSON value that is not a JSON-RPC object or batch, an empty batch, or `tools/call` without `params.name`, is denied |
 | JSON-RPC batches | an array is checked item by item; one denied item denies the whole batch |
-| SQL arguments (opt-in per tool) | parsed with [`sqlparser`](https://crates.io/crates/sqlparser) (PostgreSQL dialect); exactly one `SELECT`-shaped statement; every relation (including in subqueries, CTEs, joins, `UNION`) must be allowlisted; `SELECT … INTO` and `FOR UPDATE/SHARE` rejected; a list of file/shell/sleep/remote functions (`pg_read_file`, `dblink`, `pg_sleep`, …) rejected |
+| SQL arguments (opt-in per tool) | parsed with PostgreSQL's own parser ([`pg_query`](https://crates.io/crates/pg_query)); exactly one `SELECT` that reads only allowlisted relations; statement forms, functions and cast targets are denied unless listed; see [SQL rules](#sql-rules) |
 | Other JSON-RPC methods | pass through (this gate guards tool execution only) |
 
 ## Use
@@ -109,6 +109,30 @@ Process per request, on one machine (`bench/spawn.py`, 30 runs, includes spawn):
 
 ![Rust gate vs Python baseline](docs/img/post1-fig3-bench.png)
 
+## SQL rules
+
+```yaml
+sql:
+  query_db:
+    argument: query
+    allowed_relations: [v_customer_orders]
+    allowed_functions: []      # permitted besides the built-in list
+    allowed_columns: [id, total, note]  # optional; see below
+    allow_recursive: false     # WITH RECURSIVE
+```
+
+- **Set `allowed_columns` if the database has user-defined functions.** PostgreSQL reads `a.name`
+  as `name(a)` when `a` has no column `name`, and a parser cannot tell the two apart. With the list
+  set, every name written after a dot must be in it. Without it, such a call gets through; also
+  `REVOKE EXECUTE ON FUNCTION ... FROM PUBLIC` for functions the query role should not run.
+- **The check does not bound what a query costs.** It limits `replace`/`regexp_replace` to 4 calls
+  and `WITH` to 64 entries, and denies `WITH RECURSIVE` by default, but cross joins, `||` and large
+  results are still possible. Run queries under server memory limits and a `statement_timeout`; a
+  timeout alone may not stop a query that exhausts memory.
+- A backslash in a plain `'...'` literal is denied; write `E'...'` or `$$...$$`.
+- SQL over 64 KiB is denied.
+- Some valid queries are denied, including very long `||` chains and deeply nested subqueries.
+
 ## MCP server (optional)
 
 `mcp-guard-mcp/` is a separate, unpublished crate: an MCP stdio server that offers this crate's checks
@@ -119,7 +143,7 @@ It never executes the tool it evaluates and does not sit in the request path. Se
 ## Limits
 
 - It enforces policy only if your MCP client or proxy routes `tools/call` requests through it.
-- It validates SQL *syntax and referenced relations*, not row-level permissions or query cost. Keep database credentials least-privileged as well.
+- It validates SQL *syntax and referenced relations*, not row-level permissions or query cost. Keep database credentials least-privileged as well: a read-only role that can execute only the functions it needs.
 - Only the PostgreSQL dialect is parsed. A statement that fails to parse is denied.
 - It does not detect prompt injection in natural language.
 

@@ -1,213 +1,380 @@
-//! Read-only SQL validation on the `sqlparser` AST.
+//! Read-only SQL validation on PostgreSQL's own parser (`libpg_query`).
 //!
-//! Accepts exactly one `SELECT`-shaped statement (including CTEs and set
-//! operations), rejects every other statement kind, blocks a list of
-//! side-effecting or file/network-reaching functions, and requires every
-//! referenced relation to be on an allowlist.
+//! Accepts exactly one `SELECT` (including CTEs, set operations and `VALUES`) that reads only
+//! allowlisted relations. Everything is denied unless listed here: parse-tree node types,
+//! functions and cast targets.
+//!
+//! This inspects the statement only. It does not know what the database resolves a name to:
+//! a user-defined function, operator or view can do anything, so run queries with a
+//! least-privilege, read-only role as well. In particular PostgreSQL reads `alias.name` as
+//! `name(alias)` when there is no such column, which only [`SqlOptions::allowed_columns`] can
+//! rule out. Nor does it bound what a query costs the server: set memory limits and timeouts.
 
-use sqlparser::ast::{
-    Expr, Ident, ObjectName, Query, SetExpr, Statement, TableFactor, Visit, Visitor,
-};
-use sqlparser::dialect::PostgreSqlDialect;
-use sqlparser::parser::Parser;
-use sqlparser::tokenizer::{Token, Tokenizer};
-use std::collections::{HashMap, HashSet};
-use std::ops::ControlFlow;
+use serde_json::{Map, Value};
+use std::collections::HashSet;
 
-/// Functions that read files, sleep, shell out, or reach other hosts.
-pub const DANGEROUS_FUNCTIONS: &[&str] = &[
-    "pg_read_file",
-    "pg_read_binary_file",
-    "pg_ls_dir",
-    "lo_import",
-    "lo_export",
-    "dblink",
-    "dblink_exec",
-    "xp_cmdshell",
-    "sleep",
-    "pg_sleep",
-    "query_to_xml",
-    "copy_to",
-    "inet_server_addr",
+/// Built-in functions a query may call. All of them only compute from their arguments.
+/// A policy can permit more with `allowed_functions`.
+#[rustfmt::skip]
+pub const ALLOWED_FUNCTIONS: &[&str] = &[
+    // aggregates and window functions
+    "count", "sum", "avg", "min", "max", "bool_and", "bool_or", "every", "string_agg", "array_agg",
+    "json_agg", "jsonb_agg", "json_object_agg", "jsonb_object_agg", "stddev", "stddev_pop",
+    "stddev_samp", "variance", "var_pop", "var_samp", "corr", "percentile_cont", "percentile_disc",
+    "mode", "row_number", "rank", "dense_rank", "percent_rank", "cume_dist", "ntile", "lag", "lead",
+    "first_value", "last_value", "nth_value",
+    // strings
+    "lower", "upper", "initcap", "length", "char_length", "character_length", "octet_length",
+    "substr", "substring", "btrim", "ltrim", "rtrim", "position", "strpos", "overlay", "replace",
+    "translate", "split_part", "concat", "concat_ws", "left", "right", "reverse", "starts_with",
+    "like_escape", "similar_to_escape", "regexp_replace", "regexp_matches", "regexp_split_to_array",
+    "to_char", "to_number", "md5",
+    // numbers
+    "abs", "ceil", "ceiling", "floor", "round", "trunc", "mod", "power", "sqrt", "exp", "ln", "log",
+    "sign", "width_bucket",
+    // dates and times
+    "now", "date_part", "date_trunc", "extract", "age", "to_date", "to_timestamp", "make_date",
+    "make_interval", "timezone", "overlaps",
+    // arrays and JSON
+    "unnest", "array_length", "cardinality", "array_to_string", "string_to_array",
+    "array_position", "json_extract_path_text", "jsonb_extract_path_text", "jsonb_array_length",
+    "json_array_length", "jsonb_array_elements", "json_array_elements", "jsonb_array_elements_text",
+    "json_build_object", "jsonb_build_object", "json_build_array", "jsonb_build_array", "to_json",
+    "to_jsonb", "row_to_json",
 ];
 
+/// Types a value may be cast to. `regclass` and the other catalog types are left out.
+#[rustfmt::skip]
+const ALLOWED_TYPES: &[&str] = &[
+    "bool", "int2", "int4", "int8", "numeric", "float4", "float8", "text", "varchar", "bpchar",
+    "date", "time", "timetz", "timestamp", "timestamptz", "interval", "uuid", "json", "jsonb",
+    "bytea",
+];
+
+/// Parse-tree node types a query may contain.
+#[rustfmt::skip]
+const ALLOWED_NODES: &[&str] = &[
+    "SelectStmt", "ResTarget", "ColumnRef", "String", "Integer", "Float", "Boolean", "BitString",
+    "AConst", "AStar", "AExpr", "BoolExpr", "NullTest", "BooleanTest", "CaseExpr", "CaseWhen",
+    "CoalesceExpr", "MinMaxExpr", "SubLink", "RangeVar", "JoinExpr", "RangeSubselect",
+    "RangeFunction", "FuncCall", "CommonTableExpr", "SortBy", "WindowDef", "TypeCast", "List",
+    "AArrayExpr", "RowExpr", "AIndirection", "AIndices", "GroupingSet", "GroupingFunc",
+    "SqlvalueFunction", "CollateClause", "NamedArgExpr",
+];
+
+/// A relation as `(schema, name)`; the schema is empty when the query does not give one.
+type Relation = (String, String);
+
+/// Calls per query to functions whose result can be many times the size of their input.
+const MAX_EXPANDING_CALLS: usize = 4;
+
+/// `WITH` entries per query.
+const MAX_CTES: usize = 64;
+
+/// What a query may use beyond the built-in rules.
 #[derive(Default)]
-struct Collector {
-    relations: Vec<String>,
-    /// `WITH` names visible in each enclosing query, innermost last.
-    scopes: Vec<HashSet<String>>,
-    /// Names visible inside each `WITH` body, keyed by the body's address in the tree.
-    cte_bodies: HashMap<*const Query, HashSet<String>>,
-    blocked_fn: Option<String>,
-    side_effect: Option<&'static str>,
+pub struct SqlOptions<'a> {
+    /// Functions permitted besides [`ALLOWED_FUNCTIONS`] (`name` or `schema.name`).
+    pub allowed_functions: Option<&'a HashSet<String>>,
+    /// If not empty, every name written after a dot (`alias.name`, `(value).name`) must be in it.
+    pub allowed_columns: Option<&'a HashSet<String>>,
+    /// Permit `WITH RECURSIVE`, which can run forever.
+    pub allow_recursive: bool,
 }
 
-/// An identifier as PostgreSQL compares it: unquoted names fold to lower case, quoted names
-/// keep their case. A quoted plain lower-case name is the same name as the unquoted one; any
-/// other quoted name keeps its quotes, so it cannot be mistaken for an unquoted or dotted name.
-fn folded(ident: &Ident) -> String {
-    let v = &ident.value;
-    let plain = v.starts_with(|c: char| c.is_ascii_lowercase() || c == '_')
-        && v.chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '$');
-    match ident.quote_style {
-        None => v.to_lowercase(),
-        Some('"') if plain => v.clone(),
-        Some(_) => ident.to_string(),
+struct Check<'a> {
+    functions: &'a HashSet<String>,
+    columns: Option<&'a HashSet<String>>,
+    allow_recursive: bool,
+    expanding_calls: usize,
+    ctes: usize,
+    relations: Vec<Relation>,
+}
+
+impl Check<'_> {
+    fn column(&self, name: &str) -> Result<(), String> {
+        match self.columns {
+            Some(columns) if !columns.contains(name) => {
+                Err(format!("'.{name}' is not in allowed_columns"))
+            }
+            _ => Ok(()),
+        }
     }
 }
 
-fn folded_name(name: &ObjectName) -> String {
-    let parts: Vec<String> = name
-        .0
-        .iter()
-        .map(|p| p.as_ident().map_or_else(|| p.to_string(), folded))
-        .collect();
-    parts.join(".")
+fn text<'v>(map: &'v Map<String, Value>, key: &str) -> &'v str {
+    map.get(key).and_then(Value::as_str).unwrap_or("")
 }
 
-/// Only reads may appear anywhere in a query. `SELECT ... INTO` creates a table, a `WITH`
-/// body can hold `INSERT`/`UPDATE`/`DELETE`, and the `TABLE name` shorthand reads a relation
-/// the parser does not report, so anything not listed here is rejected.
-fn side_effect_of(body: &SetExpr) -> Option<&'static str> {
-    match body {
-        SetExpr::Select(s) if s.into.is_some() => Some("SELECT ... INTO creates a table"),
-        SetExpr::SetOperation { left, right, .. } => {
-            side_effect_of(left).or_else(|| side_effect_of(right))
-        }
-        SetExpr::Query(q) => side_effect_of(&q.body),
-        SetExpr::Select(_) | SetExpr::Values(_) => None,
-        _ => Some("only SELECT-shaped queries are permitted (no writes or TABLE shorthand)"),
+fn filled(map: &Map<String, Value>, key: &str) -> bool {
+    match map.get(key) {
+        None | Some(Value::Null) => false,
+        Some(Value::Array(a)) => !a.is_empty(),
+        Some(_) => true,
     }
 }
 
-impl Collector {
-    /// Compares names without their quotes: `"pg_sleep"()` is `pg_sleep()`.
-    fn check_function(&mut self, name: &ObjectName) -> ControlFlow<()> {
-        let last = name
-            .0
-            .last()
-            .and_then(|p| p.as_ident())
-            .map(|i| i.value.to_lowercase())
-            .unwrap_or_default();
-        if DANGEROUS_FUNCTIONS.contains(&last.as_str()) {
-            self.blocked_fn = Some(last);
-            return ControlFlow::Break(());
-        }
-        ControlFlow::Continue(())
-    }
+/// The strings of a name list such as `pg_catalog.lower`.
+fn name_parts(value: Option<&Value>) -> Result<Vec<&str>, String> {
+    let list = value.and_then(Value::as_array).ok_or("unreadable name")?;
+    list.iter()
+        .map(|item| {
+            item.pointer("/node/String/sval")
+                .and_then(Value::as_str)
+                .ok_or_else(|| "unreadable name".to_string())
+        })
+        .collect()
 }
 
-impl Visitor for Collector {
-    type Break = ();
+/// An operator written `OPERATOR(schema.op)` can be any function, so only plain ones pass.
+fn plain_operator(map: &Map<String, Value>, key: &str) -> Result<(), String> {
+    if filled(map, key) && name_parts(map.get(key))?.len() > 1 {
+        return Err("schema-qualified operators are not permitted".into());
+    }
+    Ok(())
+}
 
-    fn pre_visit_query(&mut self, q: &Query) -> ControlFlow<()> {
-        if !q.locks.is_empty() {
-            self.side_effect = Some("locking clauses (FOR UPDATE/SHARE) are not read-only");
+impl Check<'_> {
+    fn walk(&mut self, value: &Value, with_names: &HashSet<String>) -> Result<(), String> {
+        match value {
+            Value::Array(items) => items.iter().try_for_each(|v| self.walk(v, with_names)),
+            Value::Object(map) if map.contains_key("from_clause") => self.select(map, with_names),
+            Value::Object(map) => {
+                if let Some(Value::Object(node)) = map.get("node") {
+                    for (kind, body) in node {
+                        self.node(kind, body, with_names)?;
+                    }
+                    return Ok(());
+                }
+                map.values().try_for_each(|v| self.walk(v, with_names))
+            }
+            _ => Ok(()),
         }
-        if let Some(why) = side_effect_of(&q.body) {
-            self.side_effect = Some(why);
+    }
+
+    fn select(&mut self, map: &Map<String, Value>, outer: &HashSet<String>) -> Result<(), String> {
+        if filled(map, "into_clause") {
+            return Err("SELECT ... INTO creates a table".into());
         }
-        let mut visible = self
-            .cte_bodies
-            .remove(&(q as *const Query))
-            .or_else(|| self.scopes.last().cloned())
-            .unwrap_or_default();
-        if let Some(with) = &q.with {
-            let names: Vec<String> = with
-                .cte_tables
+        if filled(map, "locking_clause") {
+            return Err("locking clauses (FOR UPDATE/SHARE) are not read-only".into());
+        }
+        let mut visible = outer.clone();
+        if let Some(with) = map.get("with_clause").and_then(Value::as_object) {
+            let ctes = with
+                .get("ctes")
+                .and_then(Value::as_array)
+                .ok_or("unreadable WITH")?;
+            let recursive = with
+                .get("recursive")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            if recursive && !self.allow_recursive {
+                return Err("WITH RECURSIVE is not permitted".into());
+            }
+            self.ctes += ctes.len();
+            if self.ctes > MAX_CTES {
+                return Err(format!("more than {MAX_CTES} WITH entries"));
+            }
+            let names = ctes
                 .iter()
-                .map(|c| folded(&c.alias.name))
-                .collect();
+                .map(|c| {
+                    c.pointer("/node/CommonTableExpr/ctename")
+                        .and_then(Value::as_str)
+                        .map(str::to_string)
+                        .ok_or_else(|| "unreadable WITH".to_string())
+                })
+                .collect::<Result<Vec<_>, _>>()?;
             // A body sees the earlier names; with RECURSIVE it sees all of them.
-            for (i, cte) in with.cte_tables.iter().enumerate() {
-                let mut inside = visible.clone();
-                let upto = if with.recursive { names.len() } else { i };
+            for (i, cte) in ctes.iter().enumerate() {
+                let mut inside = outer.clone();
+                let upto = if recursive { names.len() } else { i };
                 inside.extend(names[..upto].iter().cloned());
-                self.cte_bodies.insert(&*cte.query as *const Query, inside);
+                self.walk(cte, &inside)?;
             }
             visible.extend(names);
         }
-        self.scopes.push(visible);
-        ControlFlow::Continue(())
+        map.iter()
+            .filter(|(key, _)| key.as_str() != "with_clause")
+            .try_for_each(|(_, v)| self.walk(v, &visible))
     }
 
-    fn post_visit_query(&mut self, _q: &Query) -> ControlFlow<()> {
-        self.scopes.pop();
-        ControlFlow::Continue(())
-    }
-
-    fn pre_visit_relation(&mut self, rel: &ObjectName) -> ControlFlow<()> {
-        let name = folded_name(rel);
-        let from_with = rel.0.len() == 1 && self.scopes.last().is_some_and(|s| s.contains(&name));
-        if !from_with {
-            self.relations.push(name.to_lowercase());
+    fn node(
+        &mut self,
+        kind: &str,
+        body: &Value,
+        with_names: &HashSet<String>,
+    ) -> Result<(), String> {
+        if !ALLOWED_NODES.contains(&kind) {
+            return Err(format!(
+                "only SELECT-shaped queries are permitted ({kind} is not allowed)"
+            ));
         }
-        ControlFlow::Continue(())
-    }
-
-    /// A function in `FROM` is not a `WITH` name, even if one is spelled the same, and with
-    /// `LATERAL` the parser reports it neither as a relation nor as an expression.
-    fn pre_visit_table_factor(&mut self, factor: &TableFactor) -> ControlFlow<()> {
-        let name = match factor {
-            TableFactor::Function { name, .. }
-            | TableFactor::Table {
-                name,
-                args: Some(_),
-                ..
-            } => name,
-            _ => return ControlFlow::Continue(()),
+        let Some(map) = body.as_object() else {
+            return Ok(());
         };
-        self.relations.push(folded_name(name).to_lowercase());
-        self.check_function(name)
-    }
-
-    fn pre_visit_expr(&mut self, expr: &Expr) -> ControlFlow<()> {
-        if let Expr::Function(f) = expr {
-            return self.check_function(&f.name);
+        match kind {
+            "RangeVar" => {
+                let (catalog, schema, name) = (
+                    text(map, "catalogname"),
+                    text(map, "schemaname"),
+                    text(map, "relname"),
+                );
+                if !catalog.is_empty() {
+                    return Err("database-qualified relation names are not permitted".into());
+                }
+                if !(schema.is_empty() && with_names.contains(name)) {
+                    self.relations.push((schema.into(), name.into()));
+                }
+            }
+            "FuncCall" => {
+                let parts = name_parts(map.get("funcname"))?;
+                // A quoted name may itself contain a dot; it must not match `schema.name`.
+                let dotted = parts.iter().any(|p| p.contains('.'));
+                let listed = !dotted
+                    && match parts.as_slice() {
+                        [name] | ["pg_catalog", name] => {
+                            ALLOWED_FUNCTIONS.contains(name) || self.functions.contains(*name)
+                        }
+                        [_, _] => self.functions.contains(&parts.join(".")),
+                        _ => false,
+                    };
+                if !listed {
+                    return Err(format!("blocked function '{}'", parts.join(".")));
+                }
+                if matches!(parts.last(), Some(&("replace" | "regexp_replace"))) {
+                    self.expanding_calls += 1;
+                    if self.expanding_calls > MAX_EXPANDING_CALLS {
+                        return Err(format!(
+                            "more than {MAX_EXPANDING_CALLS} replace/regexp_replace calls"
+                        ));
+                    }
+                }
+            }
+            "TypeCast" => {
+                let cast = map.get("type_name").ok_or("unreadable cast")?;
+                let parts = name_parts(cast.get("names"))?;
+                let listed = matches!(
+                    parts.as_slice(),
+                    [name] | ["pg_catalog", name] if ALLOWED_TYPES.contains(name)
+                );
+                if !listed {
+                    return Err(format!("cast to '{}' is not allowed", parts.join(".")));
+                }
+            }
+            // `a.name` can call the function `name` on the row `a`.
+            "ColumnRef" => {
+                if let Some([_, .., last]) = map
+                    .get("fields")
+                    .and_then(Value::as_array)
+                    .map(Vec::as_slice)
+                {
+                    if let Some(name) = last.pointer("/node/String/sval").and_then(Value::as_str) {
+                        self.column(name)?;
+                    }
+                }
+            }
+            // So can `(value).name`, which is rarely needed, so it also takes a listed column.
+            "AIndirection" => {
+                let fields = map.get("indirection").and_then(Value::as_array);
+                for field in fields.into_iter().flatten() {
+                    if let Some(name) = field.pointer("/node/String/sval").and_then(Value::as_str) {
+                        if self.columns.is_none() {
+                            return Err("'(value).name' needs allowed_columns".into());
+                        }
+                        self.column(name)?;
+                    }
+                }
+            }
+            "AExpr" => plain_operator(map, "name")?,
+            "SubLink" => plain_operator(map, "oper_name")?,
+            "SortBy" => plain_operator(map, "use_op")?,
+            // 1 to 9 are CURRENT_DATE, CURRENT_TIME and the other clock values.
+            "SqlvalueFunction" => {
+                let op = map.get("op").and_then(Value::as_i64).unwrap_or(0);
+                if !(1..=9).contains(&op) {
+                    return Err("session information functions are not allowed".into());
+                }
+            }
+            "SelectStmt" => return self.select(map, with_names),
+            _ => {}
         }
-        ControlFlow::Continue(())
+        map.values().try_for_each(|v| self.walk(v, with_names))
+    }
+}
+
+/// Reads an allowlist entry the way PostgreSQL reads a name: unquoted parts fold ASCII letters
+/// to lower case, `"quoted"` parts are exact and `""` inside them is one quote. A malformed
+/// entry gives `None` and matches nothing.
+fn allowed_relation(entry: &str) -> Option<Relation> {
+    let mut parts = vec![String::new()];
+    let mut quoted = false;
+    let mut chars = entry.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' if quoted && chars.peek() == Some(&'"') => {
+                chars.next();
+                parts.last_mut()?.push('"');
+            }
+            '"' => quoted = !quoted,
+            '.' if !quoted => parts.push(String::new()),
+            _ => {
+                let c = if quoted { c } else { c.to_ascii_lowercase() };
+                parts.last_mut()?.push(c);
+            }
+        }
+    }
+    if quoted || parts.len() > 2 || parts.iter().any(String::is_empty) {
+        return None;
+    }
+    let name = parts.pop()?;
+    Some((parts.pop().unwrap_or_default(), name))
+}
+
+fn shown((schema, name): &Relation) -> String {
+    if schema.is_empty() {
+        name.clone()
+    } else {
+        format!("{schema}.{name}")
     }
 }
 
 /// SQL arguments longer than this are rejected before parsing.
-pub const MAX_SQL_BYTES: usize = 1024 * 1024;
+pub const MAX_SQL_BYTES: usize = 64 * 1024;
 
-/// SQL up to this length is checked on the caller's thread. Its parse tree is at most about
-/// 2,000 levels deep, well inside a 1 MiB stack.
-const INLINE_SQL_BYTES: usize = 4 * 1024;
-
-/// Stack reserved per byte of SQL when checking longer input on its own thread.
-///
-/// Operator, cast, subscript and `UNION` chains are parsed in a loop into a left-deep tree,
-/// so tree depth grows with input length and is not limited by the parser's recursion limit.
-/// The tree is then walked and dropped recursively. Measured worst case (sqlparser 0.64,
-/// debug build): about 95 bytes of stack per byte of SQL. 256 leaves a margin. The stack is
+/// Stack for the checking thread: a base plus this much per byte of SQL. The parser and its
+/// tree encoder recurse once per level of nesting, which grows with input length. The stack is
 /// reserved address space; pages are committed only as they are used.
+const BASE_STACK_BYTES: usize = 4 * 1024 * 1024;
 const STACK_BYTES_PER_SQL_BYTE: usize = 256;
 
 /// Returns the sorted list of relations the query reads, or the reason it was rejected.
 ///
-/// Input longer than [`MAX_SQL_BYTES`] is rejected. Input longer than 4 KiB is checked on a
-/// dedicated thread whose stack is sized from its length, so a deeply chained expression
-/// cannot overflow the caller's stack. If that thread cannot be started or fails, the query
-/// is rejected.
+/// Input longer than [`MAX_SQL_BYTES`] is rejected. The check runs on a dedicated thread whose
+/// stack is sized from the input, so it does not depend on the caller's. If that thread cannot
+/// be started or fails, the query is rejected.
 pub fn validate_read_only_sql(
     sql: &str,
     allowed_relations: &HashSet<String>,
 ) -> Result<Vec<String>, String> {
+    validate_read_only_sql_with(sql, allowed_relations, &SqlOptions::default())
+}
+
+/// [`validate_read_only_sql`] with [`SqlOptions`].
+pub fn validate_read_only_sql_with(
+    sql: &str,
+    allowed_relations: &HashSet<String>,
+    options: &SqlOptions<'_>,
+) -> Result<Vec<String>, String> {
     if sql.len() > MAX_SQL_BYTES {
         return Err(format!("SQL argument exceeds {MAX_SQL_BYTES} bytes"));
     }
-    if sql.len() <= INLINE_SQL_BYTES {
-        return check_read_only_sql(sql, allowed_relations);
-    }
-    let stack = 1024 * 1024 + sql.len() * STACK_BYTES_PER_SQL_BYTE;
+    let stack = BASE_STACK_BYTES + sql.len() * STACK_BYTES_PER_SQL_BYTE;
     std::thread::scope(|s| {
         match std::thread::Builder::new()
             .name("mcp-guard-sql".into())
             .stack_size(stack)
-            .spawn_scoped(s, || check_read_only_sql(sql, allowed_relations))
+            .spawn_scoped(s, || check_read_only_sql(sql, allowed_relations, options))
         {
             Ok(h) => h
                 .join()
@@ -217,87 +384,63 @@ pub fn validate_read_only_sql(
     })
 }
 
-/// Describe a parse failure without quoting the SQL: parser messages repeat the offending token,
-/// which can be a string literal holding a secret. Only the position is kept.
-fn parse_error(e: &sqlparser::parser::ParserError) -> String {
-    use sqlparser::parser::ParserError;
-    if let ParserError::RecursionLimitExceeded = e {
-        return "SQL parse error: nesting too deep".into();
-    }
-    let msg = e.to_string();
-    match msg.rfind(" at Line: ") {
-        Some(i) => {
-            let pos = &msg[i + " at Line: ".len()..];
-            match pos.split_once(", Column: ") {
-                Some((l, c))
-                    if l.bytes().all(|b| b.is_ascii_digit())
-                        && c.bytes().all(|b| b.is_ascii_digit()) =>
-                {
-                    format!("SQL parse error: invalid syntax at line {l}, column {c}")
-                }
-                _ => "SQL parse error: invalid syntax".into(),
-            }
+/// With `standard_conforming_strings=off` a backslash in a plain `'...'` literal moves where
+/// the string ends, so the server would read a different query from the one checked here.
+fn plain_literals_without_backslash(sql: &str) -> Result<(), String> {
+    let scanned = pg_query::scan(sql)
+        .map_err(|_| "SQL parse error: invalid syntax or nesting too deep".to_string())?;
+    for token in scanned.tokens {
+        let text = sql
+            .get(token.start as usize..token.end as usize)
+            .unwrap_or("");
+        if text.starts_with('\'') && text.contains('\\') {
+            return Err("backslash in a string literal: write it as E'...' or $$...$$".into());
         }
-        None => "SQL parse error: invalid syntax".into(),
     }
-}
-
-/// `U&"..."` spells a name with escapes. The parser reads it as `u & "..."`, which would hide
-/// the real name. Text that cannot be tokenized is rejected too.
-fn has_unicode_escaped_identifier(sql: &str) -> bool {
-    let Ok(tokens) = Tokenizer::new(&PostgreSqlDialect {}, sql).tokenize() else {
-        return true;
-    };
-    tokens.windows(3).any(|w| {
-        matches!(
-            w,
-            [Token::Word(u), Token::Ampersand, Token::Word(name)]
-                if u.quote_style.is_none()
-                    && u.value.eq_ignore_ascii_case("u")
-                    && name.quote_style == Some('"')
-        )
-    })
+    Ok(())
 }
 
 fn check_read_only_sql(
     sql: &str,
     allowed_relations: &HashSet<String>,
+    options: &SqlOptions<'_>,
 ) -> Result<Vec<String>, String> {
-    let statements = Parser::parse_sql(&PostgreSqlDialect {}, sql).map_err(|e| parse_error(&e))?;
-
-    if statements.len() != 1 {
+    plain_literals_without_backslash(sql)?;
+    // Parser messages repeat the offending token, which can hold a secret, so none is quoted.
+    let tree = pg_query::parse(sql, 0)
+        .map_err(|_| "SQL parse error: invalid syntax or nesting too deep".to_string())?
+        .protobuf;
+    let [statement] = tree.stmts.as_slice() else {
         return Err("exactly one statement is permitted (stacked statements blocked)".into());
-    }
-    let query = match &statements[0] {
-        Statement::Query(q) => q,
-        _ => return Err("only SELECT-shaped queries are permitted".into()),
     };
-
-    if has_unicode_escaped_identifier(sql) {
-        return Err("Unicode-escaped identifiers (U&\"...\") are not permitted".into());
+    let statement = serde_json::to_value(&statement.stmt)
+        .map_err(|_| "SQL check could not run: unreadable parse tree".to_string())?;
+    if statement.pointer("/node/SelectStmt").is_none() {
+        return Err("only SELECT-shaped queries are permitted".into());
     }
 
-    let mut c = Collector::default();
-    let _ = query.visit(&mut c);
-    if let Some(why) = c.side_effect {
-        return Err(why.into());
-    }
-    if let Some(f) = c.blocked_fn {
-        return Err(format!("blocked function '{f}'"));
-    }
+    let none = HashSet::new();
+    let mut check = Check {
+        functions: options.allowed_functions.unwrap_or(&none),
+        columns: options.allowed_columns.filter(|c| !c.is_empty()),
+        allow_recursive: options.allow_recursive,
+        expanding_calls: 0,
+        ctes: 0,
+        relations: Vec::new(),
+    };
+    check.walk(&statement, &HashSet::new())?;
 
-    let allowed: HashSet<String> = allowed_relations.iter().map(|r| r.to_lowercase()).collect();
-    let mut seen: Vec<String> = c.relations;
-    seen.sort();
-    seen.dedup();
-
-    if seen.is_empty() {
+    let allowed: HashSet<Relation> = allowed_relations
+        .iter()
+        .filter_map(|r| allowed_relation(r))
+        .collect();
+    check.relations.sort();
+    check.relations.dedup();
+    if check.relations.is_empty() {
         return Err("query must read at least one allowlisted relation".into());
     }
-    for r in &seen {
-        if !allowed.contains(r) {
-            return Err(format!("relation '{r}' is not allowlisted"));
-        }
+    if let Some(other) = check.relations.iter().find(|r| !allowed.contains(r)) {
+        return Err(format!("relation '{}' is not allowlisted", shown(other)));
     }
-    Ok(seen)
+    Ok(check.relations.iter().map(shown).collect())
 }

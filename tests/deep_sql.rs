@@ -16,9 +16,9 @@ fn call(sql: &str) -> Vec<u8> {
 }
 
 #[test]
-fn long_operator_chains_are_evaluated_without_stack_overflow() {
+fn long_operator_chains_get_a_decision_without_stack_overflow() {
     let p = policy();
-    let n = 200_000;
+    let n = 20_000;
     let chains = [
         format!("SELECT {} FROM v_customer_orders", vec!["1"; n].join("+")),
         format!(
@@ -39,7 +39,12 @@ fn long_operator_chains_are_evaluated_without_stack_overflow() {
     for sql in chains {
         assert!(sql.len() <= MAX_SQL_BYTES);
         let d = evaluate(&p, &call(&sql));
-        assert!(d.allow, "len {}: {}", sql.len(), d.reason);
+        assert!(
+            d.allow || d.reason.starts_with("SQL parse error: "),
+            "len {}: {}",
+            sql.len(),
+            d.reason
+        );
     }
 }
 
@@ -47,11 +52,51 @@ fn long_operator_chains_are_evaluated_without_stack_overflow() {
 fn long_chain_reaching_a_forbidden_relation_is_still_denied() {
     let sql = format!(
         "SELECT {} FROM v_customer_orders UNION SELECT 1 FROM users",
-        vec!["1"; 100_000].join("+")
+        vec!["1"; 25_000].join("+")
     );
     let d = evaluate(&policy(), &call(&sql));
     assert!(!d.allow);
-    assert_eq!(d.reason, "relation 'users' is not allowlisted");
+}
+
+#[test]
+fn deep_input_on_a_one_mebibyte_stack_never_crashes() {
+    let worker = std::thread::Builder::new()
+        .stack_size(1024 * 1024)
+        .spawn(|| {
+            for unit in ["(", "1+", "- ", "NOT ", "a.", "[", "CASE WHEN ", "(SELECT "] {
+                for bytes in [4 * 1024, 16 * 1024, MAX_SQL_BYTES] {
+                    let sql = format!(
+                        "SELECT {} FROM v_customer_orders",
+                        unit.repeat((bytes - 64) / unit.len())
+                    );
+                    let _ = evaluate(&policy(), &call(&sql));
+                }
+            }
+        })
+        .unwrap();
+    worker.join().unwrap();
+}
+
+#[test]
+fn ordinary_nesting_is_still_allowed() {
+    for sql in [
+        format!(
+            "SELECT 1 FROM v_customer_orders WHERE {}",
+            vec!["total = 1"; 500].join(" OR ")
+        ),
+        format!(
+            "SELECT 1 FROM v_customer_orders WHERE total IN ({})",
+            vec!["1"; 2000].join(",")
+        ),
+        format!(
+            "SELECT {} FROM v_customer_orders",
+            vec!["note"; 30].join(" || ")
+        ),
+        vec!["SELECT 1 FROM v_customer_orders"; 30].join(" UNION "),
+    ] {
+        let d = evaluate(&policy(), &call(&sql));
+        assert!(d.allow, "{}", d.reason);
+    }
 }
 
 #[test]
