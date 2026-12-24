@@ -19,16 +19,21 @@ FROM --platform=$BUILDPLATFORM ${RUST_IMAGE} AS build
 ARG TARGETARCH
 # Fully static musl binaries, linked with the rust-lld that ships with the toolchain, so the
 # runtime image needs no libc or OpenSSL. clang compiles the bundled PostgreSQL parser
-# (libpg_query) and provides libclang for its bindings, for either architecture.
+# (libpg_query) and provides libclang for its bindings, for either architecture. The arm64
+# build runs on an amd64 host, so it also needs the arm64 C headers (libc6-dev-arm64-cross).
 ENV CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld \
     CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld \
     CC_x86_64_unknown_linux_musl=clang \
     CC_aarch64_unknown_linux_musl=clang \
     AR_x86_64_unknown_linux_musl=llvm-ar \
-    AR_aarch64_unknown_linux_musl=llvm-ar
+    AR_aarch64_unknown_linux_musl=llvm-ar \
+    CFLAGS_aarch64_unknown_linux_musl="-I/usr/aarch64-linux-gnu/include"
 RUN set -eu; \
     apt-get update; \
     apt-get install -y --no-install-recommends clang llvm; \
+    if [ "$TARGETARCH" = arm64 ]; then \
+      apt-get install -y --no-install-recommends libc6-dev-arm64-cross; \
+    fi; \
     rm -rf /var/lib/apt/lists/*; \
     case "$TARGETARCH" in \
       amd64) t=x86_64-unknown-linux-musl ;; \
