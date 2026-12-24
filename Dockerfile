@@ -55,7 +55,7 @@ LABEL org.opencontainers.image.title="mcp-guard-cli" \
       org.opencontainers.image.authors="Chaitanya Bharath Gopu" \
       org.opencontainers.image.version="${VERSION}"
 COPY --from=build /out/mcp-guard-cli /out/mcp-guard-mcp /usr/local/bin/
-COPY LICENSE README.md /usr/share/doc/mcp-guard-cli/
+COPY LICENSE README.md docker/THIRD_PARTY_NOTICES-libpg_query.txt /usr/share/doc/mcp-guard-cli/
 COPY --from=licenses /out/ /usr/share/doc/mcp-guard-cli/
 COPY policies /policies
 COPY examples/*.json /examples/
