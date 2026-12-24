@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Security fix (SQL rules):** up to 0.4.0 the read-only check allowed writes inside `WITH`,
+  reads of relations outside the allowlist through `WITH` names used out of scope or the
+  `TABLE name` shorthand, and blocked functions written as quoted or `U&"..."` names or
+  used in `FROM` (including with `LATERAL`).
+- **Behaviour changes:** a quoted lower-case relation name (`"v_orders"`) is now accepted like the
+  unquoted one; the `TABLE name` shorthand and `U&"..."` identifiers are rejected.
 - **Dependency:** `sha2` 0.10 → 0.11 in both crates. Hashes are formatted through a small
   helper because the 0.11 digest type no longer implements `LowerHex`; output is unchanged.
 - **Container image** (`ghcr.io/gchaitanyabharath9/mcp-guard-cli`): `linux/amd64` and `linux/arm64`,

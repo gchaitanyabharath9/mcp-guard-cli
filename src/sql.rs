@@ -5,10 +5,13 @@
 //! side-effecting or file/network-reaching functions, and requires every
 //! referenced relation to be on an allowlist.
 
-use sqlparser::ast::{Expr, SetExpr, Statement, Visit, Visitor};
+use sqlparser::ast::{
+    Expr, Ident, ObjectName, Query, SetExpr, Statement, TableFactor, Visit, Visitor,
+};
 use sqlparser::dialect::PostgreSqlDialect;
 use sqlparser::parser::Parser;
-use std::collections::HashSet;
+use sqlparser::tokenizer::{Token, Tokenizer};
+use std::collections::{HashMap, HashSet};
 use std::ops::ControlFlow;
 
 /// Functions that read files, sleep, shell out, or reach other hosts.
@@ -31,12 +34,41 @@ pub const DANGEROUS_FUNCTIONS: &[&str] = &[
 #[derive(Default)]
 struct Collector {
     relations: Vec<String>,
-    ctes: HashSet<String>,
+    /// `WITH` names visible in each enclosing query, innermost last.
+    scopes: Vec<HashSet<String>>,
+    /// Names visible inside each `WITH` body, keyed by the body's address in the tree.
+    cte_bodies: HashMap<*const Query, HashSet<String>>,
     blocked_fn: Option<String>,
     side_effect: Option<&'static str>,
 }
 
-/// `SELECT ... INTO` creates a table; locking clauses take row locks. Neither is read-only.
+/// An identifier as PostgreSQL compares it: unquoted names fold to lower case, quoted names
+/// keep their case. A quoted plain lower-case name is the same name as the unquoted one; any
+/// other quoted name keeps its quotes, so it cannot be mistaken for an unquoted or dotted name.
+fn folded(ident: &Ident) -> String {
+    let v = &ident.value;
+    let plain = v.starts_with(|c: char| c.is_ascii_lowercase() || c == '_')
+        && v.chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '$');
+    match ident.quote_style {
+        None => v.to_lowercase(),
+        Some('"') if plain => v.clone(),
+        Some(_) => ident.to_string(),
+    }
+}
+
+fn folded_name(name: &ObjectName) -> String {
+    let parts: Vec<String> = name
+        .0
+        .iter()
+        .map(|p| p.as_ident().map_or_else(|| p.to_string(), folded))
+        .collect();
+    parts.join(".")
+}
+
+/// Only reads may appear anywhere in a query. `SELECT ... INTO` creates a table, a `WITH`
+/// body can hold `INSERT`/`UPDATE`/`DELETE`, and the `TABLE name` shorthand reads a relation
+/// the parser does not report, so anything not listed here is rejected.
 fn side_effect_of(body: &SetExpr) -> Option<&'static str> {
     match body {
         SetExpr::Select(s) if s.into.is_some() => Some("SELECT ... INTO creates a table"),
@@ -44,43 +76,95 @@ fn side_effect_of(body: &SetExpr) -> Option<&'static str> {
             side_effect_of(left).or_else(|| side_effect_of(right))
         }
         SetExpr::Query(q) => side_effect_of(&q.body),
-        _ => None,
+        SetExpr::Select(_) | SetExpr::Values(_) => None,
+        _ => Some("only SELECT-shaped queries are permitted (no writes or TABLE shorthand)"),
+    }
+}
+
+impl Collector {
+    /// Compares names without their quotes: `"pg_sleep"()` is `pg_sleep()`.
+    fn check_function(&mut self, name: &ObjectName) -> ControlFlow<()> {
+        let last = name
+            .0
+            .last()
+            .and_then(|p| p.as_ident())
+            .map(|i| i.value.to_lowercase())
+            .unwrap_or_default();
+        if DANGEROUS_FUNCTIONS.contains(&last.as_str()) {
+            self.blocked_fn = Some(last);
+            return ControlFlow::Break(());
+        }
+        ControlFlow::Continue(())
     }
 }
 
 impl Visitor for Collector {
     type Break = ();
 
-    fn pre_visit_query(&mut self, q: &sqlparser::ast::Query) -> ControlFlow<()> {
+    fn pre_visit_query(&mut self, q: &Query) -> ControlFlow<()> {
         if !q.locks.is_empty() {
             self.side_effect = Some("locking clauses (FOR UPDATE/SHARE) are not read-only");
         }
         if let Some(why) = side_effect_of(&q.body) {
             self.side_effect = Some(why);
         }
+        let mut visible = self
+            .cte_bodies
+            .remove(&(q as *const Query))
+            .or_else(|| self.scopes.last().cloned())
+            .unwrap_or_default();
         if let Some(with) = &q.with {
-            for cte in &with.cte_tables {
-                self.ctes.insert(cte.alias.name.value.to_lowercase());
+            let names: Vec<String> = with
+                .cte_tables
+                .iter()
+                .map(|c| folded(&c.alias.name))
+                .collect();
+            // A body sees the earlier names; with RECURSIVE it sees all of them.
+            for (i, cte) in with.cte_tables.iter().enumerate() {
+                let mut inside = visible.clone();
+                let upto = if with.recursive { names.len() } else { i };
+                inside.extend(names[..upto].iter().cloned());
+                self.cte_bodies.insert(&*cte.query as *const Query, inside);
             }
+            visible.extend(names);
+        }
+        self.scopes.push(visible);
+        ControlFlow::Continue(())
+    }
+
+    fn post_visit_query(&mut self, _q: &Query) -> ControlFlow<()> {
+        self.scopes.pop();
+        ControlFlow::Continue(())
+    }
+
+    fn pre_visit_relation(&mut self, rel: &ObjectName) -> ControlFlow<()> {
+        let name = folded_name(rel);
+        let from_with = rel.0.len() == 1 && self.scopes.last().is_some_and(|s| s.contains(&name));
+        if !from_with {
+            self.relations.push(name.to_lowercase());
         }
         ControlFlow::Continue(())
     }
 
-    fn pre_visit_relation(&mut self, rel: &sqlparser::ast::ObjectName) -> ControlFlow<()> {
-        self.relations.push(rel.to_string().to_lowercase());
-        ControlFlow::Continue(())
+    /// A function in `FROM` is not a `WITH` name, even if one is spelled the same, and with
+    /// `LATERAL` the parser reports it neither as a relation nor as an expression.
+    fn pre_visit_table_factor(&mut self, factor: &TableFactor) -> ControlFlow<()> {
+        let name = match factor {
+            TableFactor::Function { name, .. }
+            | TableFactor::Table {
+                name,
+                args: Some(_),
+                ..
+            } => name,
+            _ => return ControlFlow::Continue(()),
+        };
+        self.relations.push(folded_name(name).to_lowercase());
+        self.check_function(name)
     }
 
     fn pre_visit_expr(&mut self, expr: &Expr) -> ControlFlow<()> {
         if let Expr::Function(f) = expr {
-            let name = f.name.to_string().to_lowercase();
-            if DANGEROUS_FUNCTIONS
-                .iter()
-                .any(|d| name == *d || name.ends_with(&format!(".{d}")))
-            {
-                self.blocked_fn = Some(name);
-                return ControlFlow::Break(());
-            }
+            return self.check_function(&f.name);
         }
         ControlFlow::Continue(())
     }
@@ -158,6 +242,23 @@ fn parse_error(e: &sqlparser::parser::ParserError) -> String {
     }
 }
 
+/// `U&"..."` spells a name with escapes. The parser reads it as `u & "..."`, which would hide
+/// the real name. Text that cannot be tokenized is rejected too.
+fn has_unicode_escaped_identifier(sql: &str) -> bool {
+    let Ok(tokens) = Tokenizer::new(&PostgreSqlDialect {}, sql).tokenize() else {
+        return true;
+    };
+    tokens.windows(3).any(|w| {
+        matches!(
+            w,
+            [Token::Word(u), Token::Ampersand, Token::Word(name)]
+                if u.quote_style.is_none()
+                    && u.value.eq_ignore_ascii_case("u")
+                    && name.quote_style == Some('"')
+        )
+    })
+}
+
 fn check_read_only_sql(
     sql: &str,
     allowed_relations: &HashSet<String>,
@@ -172,6 +273,10 @@ fn check_read_only_sql(
         _ => return Err("only SELECT-shaped queries are permitted".into()),
     };
 
+    if has_unicode_escaped_identifier(sql) {
+        return Err("Unicode-escaped identifiers (U&\"...\") are not permitted".into());
+    }
+
     let mut c = Collector::default();
     let _ = query.visit(&mut c);
     if let Some(why) = c.side_effect {
@@ -182,11 +287,7 @@ fn check_read_only_sql(
     }
 
     let allowed: HashSet<String> = allowed_relations.iter().map(|r| r.to_lowercase()).collect();
-    let mut seen: Vec<String> = c
-        .relations
-        .into_iter()
-        .filter(|r| !c.ctes.contains(r))
-        .collect();
+    let mut seen: Vec<String> = c.relations;
     seen.sort();
     seen.dedup();
 
