@@ -31,6 +31,7 @@ pub enum DefaultAction {
 
 /// Per-tool SQL policy: which argument holds the SQL text and which relations it may read.
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SqlRule {
     pub argument: String,
     pub allowed_relations: HashSet<String>,

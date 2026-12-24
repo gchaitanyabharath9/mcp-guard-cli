@@ -223,6 +223,11 @@ impl Check<'_> {
                 if !catalog.is_empty() {
                     return Err("database-qualified relation names are not permitted".into());
                 }
+                // `t AS a(y)` renames a column, after which `a.x` can call the function `x`.
+                let renamed = map.get("alias").and_then(Value::as_object);
+                if self.columns.is_some() && renamed.is_some_and(|a| filled(a, "colnames")) {
+                    return Err("column alias lists on a relation are not permitted".into());
+                }
                 if !(schema.is_empty() && with_names.contains(name)) {
                     self.relations.push((schema.into(), name.into()));
                 }

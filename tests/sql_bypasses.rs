@@ -197,3 +197,20 @@ fn odd_allowlist_entries_do_not_widen_access() {
     assert!(check_with(quoted, &options).is_err());
     assert!(check_with("SELECT public.hidden(1) FROM v_customer_orders", &options).is_ok());
 }
+
+#[test]
+fn renaming_columns_cannot_get_around_the_column_list() {
+    let columns = set(&["x"]);
+    let strict = SqlOptions {
+        allowed_columns: Some(&columns),
+        ..Default::default()
+    };
+    assert!(check_with("SELECT a.x FROM v_customer_orders AS a(y)", &strict).is_err());
+}
+
+#[test]
+fn a_misspelled_policy_key_is_an_error() {
+    let yaml =
+        "sql:\n  q:\n    argument: query\n    allowed_relations: [t]\n    allowed_colums: [id]\n";
+    assert!(mcp_guard_cli::Policy::from_yaml(yaml).is_err());
+}

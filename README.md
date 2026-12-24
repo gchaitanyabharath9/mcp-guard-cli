@@ -123,9 +123,11 @@ sql:
 
 - **Set `allowed_columns` if the database has user-defined functions.** PostgreSQL reads `a.name`
   as `name(a)` when `a` has no column `name`, and a parser cannot tell the two apart. With the list
-  set, every name written after a dot must be in it. Without it, such a call gets through; also
+  set, every name written after a dot must be in it. A function with the same name as a listed
+  column can still be called on a row that has no such column. Without the list, any such call gets
+  through. In both cases,
   `REVOKE EXECUTE ON FUNCTION ... FROM PUBLIC` for functions the query role should not run.
-- **The check does not bound what a query costs.** It limits `replace`/`regexp_replace` to 4 calls
+- **The check does not bound what a query costs, or how much memory it needs.** It limits `replace`/`regexp_replace` to 4 calls
   and `WITH` to 64 entries, and denies `WITH RECURSIVE` by default, but cross joins, `||` and large
   results are still possible. Run queries under server memory limits and a `statement_timeout`; a
   timeout alone may not stop a query that exhausts memory.
