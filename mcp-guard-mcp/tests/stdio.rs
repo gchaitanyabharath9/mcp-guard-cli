@@ -397,7 +397,7 @@ fn deep_nesting_in_frame_and_argument() {
 }
 
 #[test]
-fn long_sql_operator_chain_is_evaluated_and_the_server_survives() {
+fn long_sql_operator_chain_is_refused_and_the_server_survives() {
     // Audit finding F-01: a 40 KB `1+1+...` chain used to overflow the stack and kill the
     // process. 100,000 operators (about 200 KB) is within the request limit.
     let mut s = Srv::start();
@@ -411,7 +411,8 @@ fn long_sql_operator_chain_is_evaluated_and_the_server_survives() {
         "check_tool_call",
         json!({"tool_name": "query_db", "arguments": {"query": q}}),
     );
-    assert_eq!(r["result"]["structuredContent"]["decision"]["allow"], true);
+    // Nesting this deep is refused by the parser.
+    assert_eq!(r["result"]["structuredContent"]["decision"]["allow"], false);
     s.send(json!({"jsonrpc":"2.0","id":62,"method":"ping"}));
     assert!(s.reply(62).get("result").is_some());
     assert_eq!(s.finish().0, Some(0));

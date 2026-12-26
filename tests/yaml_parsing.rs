@@ -127,5 +127,5 @@ fn hostile_policies_are_rejected_quickly() {
     }
     bomb.push_str(&format!("allowed_tools: *{prev}\n"));
     // 9^9 nodes if fully expanded; the node budget stops it after 100,000
-    fast(&bomb, "Nodes { nodes: 100001 }", reference);
+    fast(&bomb, "node count 100001 exceeds", reference);
 }

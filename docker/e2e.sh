@@ -63,6 +63,7 @@ grep -q "Apache License" "$tmp/doc/LICENSE" || fail "LICENSE missing"
 for f in THIRD_PARTY_LICENSES-mcp-guard-cli.txt THIRD_PARTY_LICENSES-mcp-guard-mcp.txt; do
   grep -q "serde" "$tmp/doc/$f" || fail "$f missing or empty"
 done
+grep -q "PostgreSQL Global Development Group" "$tmp/doc/THIRD_PARTY_NOTICES-libpg_query.txt" || fail "parser notices missing"
 ok "LICENSE and third-party license texts present"
 echo "size: $(docker image inspect -f '{{.Size}}' "$img") bytes"
 echo "all $pass checks passed on $plat"
