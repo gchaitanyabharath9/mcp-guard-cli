@@ -1,11 +1,29 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 - 2026-12-26
 
-## 0.4.1 - 2026-12-16
+**Security release. Upgrade if your policy has a `sql` section.** Versions 0.2.0 to 0.4.0 are
+affected.
 
-No change to behavior. Safe to skip if you are on 0.4.0.
-
+- **Security fix (SQL rules):** up to 0.4.0, text that the gate's parser and PostgreSQL read
+  differently could hide reads or a second statement, and functions outside a short blocked list
+  were allowed. Both are closed by the parser change below.
+- **Behaviour changes (library):** `sql::DANGEROUS_FUNCTIONS` is removed (see
+  `sql::ALLOWED_FUNCTIONS`), `SqlRule` has new public fields `allowed_functions`,
+  `allowed_columns` and `allow_recursive`, and `sql::MAX_SQL_BYTES` is 64 KiB.
+- **Security fix (SQL rules):** up to 0.4.0 the read-only check allowed writes inside `WITH`,
+  reads of relations outside the allowlist through `WITH` names used out of scope or the
+  `TABLE name` shorthand, and blocked functions written as quoted or `U&"..."` names or
+  used in `FROM` (including with `LATERAL`).
+- **Security fix (SQL rules):** the check now runs on PostgreSQL's own parser (`libpg_query`),
+  which needs a C compiler and `libclang` to build. Functions are denied unless listed.
+  New `allowed_columns` closes calls written as `alias.function`; `(value).name` is denied without it.
+- **Behaviour changes:** SQL over 64 KiB (was 1 MiB), `WITH RECURSIVE` (unless `allow_recursive`),
+  unknown keys in a `sql` rule, column alias lists on a relation when `allowed_columns` is set,
+  more than 4 `replace`/`regexp_replace` calls, more than 64 `WITH` entries and backslashes in
+  plain string literals are now denied. New `validate_read_only_sql_with` takes `SqlOptions`.
+- **Behaviour changes:** a quoted lower-case relation name (`"v_orders"`) is now accepted like the
+  unquoted one; the `TABLE name` shorthand and `U&"..."` identifiers are rejected.
 - **Dependency:** `sha2` 0.10 → 0.11 in both crates. Hashes are formatted through a small
   helper because the 0.11 digest type no longer implements `LowerHex`; output is unchanged.
 - **Container image** (`ghcr.io/gchaitanyabharath9/mcp-guard-cli`): `linux/amd64` and `linux/arm64`,

@@ -359,7 +359,7 @@ fn yaml_alias_bomb_is_stopped_by_the_node_budget() {
     let v = validate_policy(&y, None).unwrap();
     assert_eq!(v["valid"], false);
     let e = v["error"].as_str().unwrap();
-    assert!(e.contains("Nodes { nodes: 100001 }"), "{e}");
+    assert!(e.contains("node count 100001 exceeds"), "{e}");
     let reference = format!("allowed_tools: [{}]\n", vec!["l"; 99_000].join(","));
     assert!(mcp_guard_cli::Policy::from_yaml(&reference).is_ok());
     let r = best_time(|| {

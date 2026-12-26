@@ -31,9 +31,19 @@ pub enum DefaultAction {
 
 /// Per-tool SQL policy: which argument holds the SQL text and which relations it may read.
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SqlRule {
     pub argument: String,
     pub allowed_relations: HashSet<String>,
+    /// Functions permitted besides [`sql::ALLOWED_FUNCTIONS`].
+    #[serde(default)]
+    pub allowed_functions: HashSet<String>,
+    /// If set, the only names a query may write after a dot; see [`sql::SqlOptions`].
+    #[serde(default)]
+    pub allowed_columns: HashSet<String>,
+    /// Permit `WITH RECURSIVE`.
+    #[serde(default)]
+    pub allow_recursive: bool,
 }
 
 #[derive(Debug, Clone, Deserialize, Default)]
@@ -191,7 +201,12 @@ fn evaluate_one(policy: &Policy, req: &Value, sha: String) -> Decision {
                 sha,
             );
         };
-        if let Err(why) = sql::validate_read_only_sql(sql, &rule.allowed_relations) {
+        let options = sql::SqlOptions {
+            allowed_functions: Some(&rule.allowed_functions),
+            allowed_columns: Some(&rule.allowed_columns),
+            allow_recursive: rule.allow_recursive,
+        };
+        if let Err(why) = sql::validate_read_only_sql_with(sql, &rule.allowed_relations, &options) {
             return decide(false, why, tool_s, sha);
         }
     }
