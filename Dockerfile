@@ -28,7 +28,8 @@ ENV CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld \
     CC_aarch64_unknown_linux_musl=clang-16 \
     AR_x86_64_unknown_linux_musl=llvm-ar \
     AR_aarch64_unknown_linux_musl=llvm-ar \
-    CFLAGS_aarch64_unknown_linux_musl="-I/usr/aarch64-linux-gnu/include"
+    CFLAGS_aarch64_unknown_linux_musl="-I/usr/aarch64-linux-gnu/include" \
+    BINDGEN_EXTRA_CLANG_ARGS_aarch64_unknown_linux_musl="-I/usr/aarch64-linux-gnu/include"
 RUN set -eu; \
     apt-get update; \
     apt-get install -y --no-install-recommends clang-16 libclang-16-dev llvm; \
