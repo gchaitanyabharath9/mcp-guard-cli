@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `--version` (`-V`) prints `mcp-guard-cli <version>` and exits 0 before any policy is read.
 - **Security fix (SQL rules):** up to 0.4.0 the read-only check allowed writes inside `WITH`,
   reads of relations outside the allowlist through `WITH` names used out of scope or the
   `TABLE name` shorthand, and blocked functions written as quoted or `U&"..."` names or
