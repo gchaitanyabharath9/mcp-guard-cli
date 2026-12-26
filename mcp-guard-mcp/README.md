@@ -22,7 +22,7 @@ All four are read-only and idempotent and make no network calls.
 
 ## Install
 
-Requires Rust 1.89 or newer. The server is not on crates.io yet; it needs mcp-guard-cli 0.4.0,
+Requires Rust 1.89 or newer. The server is not on crates.io yet; it needs mcp-guard-cli 0.5.0,
 which is also unpublished, so build it from a clone of this repository:
 
 ```

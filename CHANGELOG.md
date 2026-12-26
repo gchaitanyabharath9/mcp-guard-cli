@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 - 2026-12-26
+
+**Upgrade from 0.4.x.** Versions 0.2.0 to 0.4.0 let some SQL through the read-only check that should have been denied.
 
 - **Security fix (SQL rules):** up to 0.4.0 the read-only check allowed writes inside `WITH`,
   reads of relations outside the allowlist through `WITH` names used out of scope or the
