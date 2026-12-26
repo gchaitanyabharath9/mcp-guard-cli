@@ -8,8 +8,8 @@ Please report security vulnerabilities privately through GitHub: open this repos
 
 | Version | Supported |
 |---|---|
-| 0.4.x | yes |
-| 0.3.x and older | no: upgrade to 0.4.0. Up to 0.3.1, a repeated JSON key can hide a blocked tool or a write query (allowed), SQL parse errors quote the SQL text, and very long SQL operator chains crash the process |
+| 0.5.x | yes |
+| 0.4.x and older | no: upgrade to 0.5.0. Versions 0.2.0 to 0.4.0 have SQL rule bypasses (see `CHANGELOG.md`). Up to 0.3.1, a repeated JSON key can hide a blocked tool or a write query (allowed), SQL parse errors quote the SQL text, and very long SQL operator chains crash the process |
 
 ## Scope
 
