@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.5.1 - 2026-12-27
+
 - `--version` (`-V`) prints `mcp-guard-cli <version>` and exits 0 before any policy is read.
 
 ## 0.5.0 - 2026-12-26
