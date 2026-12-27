@@ -11,7 +11,7 @@ Given a policy file and one JSON-RPC request, it prints an allow/deny decision. 
 - **Tool pinning**: a changed tool description or input schema fails closed
 - **Strict input**: a repeated JSON key anywhere in a request is denied, so the call checked is the call executed
 - **Optional MCP server** ([`mcp-guard-mcp`](mcp-guard-mcp/README.md)): ask the same questions from any MCP client; it never runs the tool
-- **Small**: one 5.2 MB binary, no runtime to install; CI on Linux, macOS and Windows
+- **Small**: one 4.7 MB binary, no runtime to install; CI on Linux, macOS and Windows
 
 It returns a decision and enforces nothing by itself: the host that runs tools must act on the decision.
 
@@ -27,7 +27,7 @@ It returns a decision and enforces nothing by itself: the host that runs tools m
 
 ## Use
 
-Install from crates.io with `cargo install --locked mcp-guard-cli`, or build from source:
+Install from crates.io with `cargo install --locked mcp-guard-cli` (`mcp-guard-cli --version` prints the installed version), or build from source:
 
 ```bash
 cargo build --release
@@ -83,7 +83,9 @@ Limits, stated plainly:
 
 ## Tests and measurements
 
-`cargo test`: 53 tests. The 35 carried over from 0.3.x are: 13 adversarial gate tests, including 23 adversarial SQL strings; 5 for batches and non-object JSON; 10 for tool pinning; 4 for `--pins-file`; 3 deterministic robustness tests that feed 40,000 random and mutated inputs and a 100,000-level nested array and require no panic and a deny for malformed input; this is not a coverage-guided fuzzer) (subquery/`EXISTS`/`UNION`/derived-table/`JOIN`/CTE escapes, stacked statements, DML/DDL/`COPY`, dangerous functions, `SELECT INTO`, locking clauses). Added in 0.4.0: 3 for the default-allow mode, 5 for YAML parsing (malformed and hostile policies, merge keys, accepted shapes, pins files) and 4 for long SQL operator chains (no stack overflow; SQL over 1 MiB denied). After the 2026-12-10 security review: 3 integration tests and 2 unit tests for strict input (a repeated JSON key anywhere in a request or `tools/list` response is denied; SQL parse errors give the position, never the SQL text), and a SHA-256 known-vector unit test.
+`cargo test`: 78 tests. They include the 35 carried over from 0.3.x are: 13 adversarial gate tests, including 23 adversarial SQL strings; 5 for batches and non-object JSON; 10 for tool pinning; 4 for `--pins-file`; 3 deterministic robustness tests that feed 40,000 random and mutated inputs and a 100,000-level nested array and require no panic and a deny for malformed input; this is not a coverage-guided fuzzer) (subquery/`EXISTS`/`UNION`/derived-table/`JOIN`/CTE escapes, stacked statements, DML/DDL/`COPY`, dangerous functions, `SELECT INTO`, locking clauses). Added in 0.4.0: 3 for the default-allow mode, 5 for YAML parsing (malformed and hostile policies, merge keys, accepted shapes, pins files) and 4 for long SQL operator chains (no stack overflow; SQL over 1 MiB denied). After the 2026-12-10 security review: 3 integration tests and 2 unit tests for strict input (a repeated JSON key anywhere in a request or `tools/list` response is denied; SQL parse errors give the position, never the SQL text), and a SHA-256 known-vector unit test.
+
+**The timings below were measured on 0.4.0, before 0.5.0 moved the SQL check to PostgreSQL's own parser. SQL checks on 0.5.x are several times slower than these figures, so neither the SQL timings nor the comparison with Python describes the current release. They have not yet been re-measured on an idle machine.**
 
 `cargo run --release --example bench`, on one machine (Intel i9-13950HX, 32 GB, Windows 11, rustc 1.97.1; 50,000 iterations after warm-up, in-process; median of 5 runs, 0.4.0, 2026-12-10):
 
@@ -93,7 +95,7 @@ Limits, stated plainly:
 | allowed `SELECT` with filter and `ORDER BY` | 13.0 µs | 13.9 µs | 17.7 µs |
 | blocked SQL (subquery escape) | 7.7 µs | 8.1 µs | 10.9 µs |
 
-The release binary is 5,189,632 bytes (about 5.2 MB; Windows x86_64, 0.4.0). The crate has `#![forbid(unsafe_code)]` and 5 direct dependencies. Counting distinct crates (name and version, excluding this crate) with `cargo tree -e normal,build`, 49 to 52 are compiled on a given platform (Windows 52, Linux 50, macOS arm64 49; 52 across all platforms); 41 to 44 of them are normal dependencies, the rest build-time only. The two in-process tables were re-measured on 0.4.0; the per-process figures and the chart below were measured on 0.3.x.
+The release binary is 4,700,160 bytes (about 4.7 MB; Windows x86_64, 0.5.1). The crate has `#![forbid(unsafe_code)]` and 5 direct dependencies; one of them, `pg_query`, builds PostgreSQL's C parser. Counting distinct crates (name and version, excluding this crate) with `cargo tree -e normal,build`, 90 to 91 are compiled depending on the platform (Windows 91, Linux 91, macOS arm64 90); 44 of them are normal dependencies, the rest build-time only.
 
 ### Compared with a Python baseline
 
