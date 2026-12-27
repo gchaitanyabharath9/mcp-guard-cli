@@ -9,6 +9,7 @@ Reads one JSON-RPC message (file or stdin), prints a JSON decision.\n\
 --pins-file   merge approved fingerprints from a separate file (a pins: block, as printed by --print-pins).
 \n--tools-list  the input is a tools/list response; check it against the policy's pins.\n\
 --print-pins  the input is a trusted tools/list response; print a pins: block for the allowed tools.\n\
+-V, --version print the version and exit.\n\
 Exit codes: 0 allow, 2 deny, 64 usage/config error.";
 
 fn main() -> ExitCode {
@@ -21,6 +22,10 @@ fn main() -> ExitCode {
             "--pins-file" => pins_path = args.next(),
             "--tools-list" => list_mode = true,
             "--print-pins" => print_pins = true,
+            "-V" | "--version" => {
+                println!("mcp-guard-cli {}", env!("CARGO_PKG_VERSION"));
+                return ExitCode::SUCCESS;
+            }
             "-h" | "--help" => {
                 println!("{USAGE}");
                 return ExitCode::SUCCESS;

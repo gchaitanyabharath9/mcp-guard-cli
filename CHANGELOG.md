@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `--version` (`-V`) prints `mcp-guard-cli <version>` and exits 0 before any policy is read.
+
 ## 0.5.0 - 2026-12-26
 
 **Security release. Upgrade if your policy has a `sql` section.** Versions 0.2.0 to 0.4.0 are
