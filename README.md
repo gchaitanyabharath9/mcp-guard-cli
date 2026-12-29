@@ -40,13 +40,13 @@ With Docker (`linux/amd64` and `linux/arm64`; static binaries on distroless, non
 
 ```bash
 echo '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"exec_shell","arguments":{}}}' \
-  | docker run --rm -i -v "$PWD/policies:/work:ro" ghcr.io/gchaitanyabharath9/mcp-guard-cli --policy /work/example.yaml
+  | docker run --rm -i -v "$PWD/policies:/work:ro" ghcr.io/gchaitanyabharath9/mcp-guard-cli:0.5.1 --policy /work/example.yaml
 ```
 
 The MCP server from the same image, as an MCP client config entry:
 
 ```json
-{"mcpServers":{"guard":{"type":"stdio","command":"docker","args":["run","--rm","-i","-v","/abs/path/policies:/work:ro","--entrypoint","/usr/local/bin/mcp-guard-mcp","ghcr.io/gchaitanyabharath9/mcp-guard-cli","--policy","/work/example.yaml"]}}}
+{"mcpServers":{"guard":{"type":"stdio","command":"docker","args":["run","--rm","-i","-v","/abs/path/policies:/work:ro","--entrypoint","/usr/local/bin/mcp-guard-mcp","ghcr.io/gchaitanyabharath9/mcp-guard-cli:0.5.1","--policy","/work/example.yaml"]}}}
 ```
 
 The same image is on Docker Hub as [`gopuchaitanyabharath/mcp-guard-cli`](https://hub.docker.com/r/gopuchaitanyabharath/mcp-guard-cli).
