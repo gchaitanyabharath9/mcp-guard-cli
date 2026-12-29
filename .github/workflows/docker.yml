@@ -45,7 +45,9 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=${{ matrix.arch }}
       - name: End-to-end checks
-        run: bash docker/e2e.sh mcp-guard-cli:e2e linux/${{ matrix.arch }}
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: bash docker/e2e.sh mcp-guard-cli:e2e "linux/${ARCH}"
       - name: Vulnerability scan (fails on fixable HIGH or CRITICAL)
         if: matrix.arch == 'amd64'
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
