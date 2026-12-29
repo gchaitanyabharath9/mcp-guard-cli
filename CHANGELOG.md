@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Security scan, 2026-12-29 (not released)
+
+- fix(security): address the 2026-12-28 scan findings (#26)
+- chore(deps): bump rmcp from 3.13.0 to 3.16.0 in /mcp-guard-mcp in the cargo-mcp-server group (#27)
+- chore(deps): bump the github_actions group with 2 updates (#28)
+
+
 ## 0.5.1 - 2026-12-27
 
 - `--version` (`-V`) prints `mcp-guard-cli <version>` and exits 0 before any policy is read.
