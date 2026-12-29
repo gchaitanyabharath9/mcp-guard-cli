@@ -19,3 +19,25 @@ and leaks of policy content or request data.
 
 Out of scope: the tools being guarded, the MCP client, and deployments that do not route requests
 through the gate. The server is advisory: it reports decisions and executes nothing.
+
+## Security scanning
+
+Last scan: 2026-12-29, on the default branch. A scan finds known patterns; it does not show that the code has no flaws.
+
+Tools run:
+
+- Gitleaks and TruffleHog (secrets, full history)
+- Trivy and OSV-Scanner (dependencies and configuration)
+- Semgrep `p/default` (static analysis)
+- `cargo audit`, `cargo deny`, `cargo clippy` (Rust)
+- Bandit (Python)
+- Cisco Skill Scanner and NVIDIA SkillSpector, static only (agent and MCP code)
+- GitHub Dependabot, secret scanning and code scanning
+
+Known open items:
+
+- Gitleaks and SkillSpector hits are test attack strings and saved gate output.
+- Open code scanning alerts, where present, are OpenSSF Scorecard project-practice checks (review, maintenance age, fuzzing, SAST, badge), not code vulnerabilities.
+- Semgrep reported 1 parse error(s), so some files were only partly analysed.
+
+Not run: LLM red-team tools, SonarQube, SpotBugs, OWASP Dependency-Check, container image scans.
