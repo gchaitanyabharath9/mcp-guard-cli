@@ -83,7 +83,7 @@ Limits, stated plainly:
 
 ## Tests and measurements
 
-`cargo test`: 78 tests. They include the 35 carried over from 0.3.x are: 13 adversarial gate tests, including 23 adversarial SQL strings; 5 for batches and non-object JSON; 10 for tool pinning; 4 for `--pins-file`; 3 deterministic robustness tests that feed 40,000 random and mutated inputs and a 100,000-level nested array and require no panic and a deny for malformed input; this is not a coverage-guided fuzzer) (subquery/`EXISTS`/`UNION`/derived-table/`JOIN`/CTE escapes, stacked statements, DML/DDL/`COPY`, dangerous functions, `SELECT INTO`, locking clauses). Added in 0.4.0: 3 for the default-allow mode, 5 for YAML parsing (malformed and hostile policies, merge keys, accepted shapes, pins files) and 4 for long SQL operator chains (no stack overflow; SQL over 1 MiB denied). After the 2026-12-10 security review: 3 integration tests and 2 unit tests for strict input (a repeated JSON key anywhere in a request or `tools/list` response is denied; SQL parse errors give the position, never the SQL text), and a SHA-256 known-vector unit test.
+`cargo test`: 78 tests. They include the 35 carried over from 0.3.x: 13 adversarial gate tests, including 23 adversarial SQL strings; 5 for batches and non-object JSON; 10 for tool pinning; 4 for `--pins-file`; 3 deterministic robustness tests (they feed 40,000 random and mutated inputs and a 100,000-level nested array and require no panic and a deny for malformed input; this is not a coverage-guided fuzzer) (subquery/`EXISTS`/`UNION`/derived-table/`JOIN`/CTE escapes, stacked statements, DML/DDL/`COPY`, dangerous functions, `SELECT INTO`, locking clauses). Added in 0.4.0: 3 for the default-allow mode, 5 for YAML parsing (malformed and hostile policies, merge keys, accepted shapes, pins files) and 4 for long SQL operator chains (no stack overflow; SQL over 1 MiB denied). After the 2026-12-10 security review: 3 integration tests and 2 unit tests for strict input (a repeated JSON key anywhere in a request or `tools/list` response is denied; SQL parse errors give the position, never the SQL text), and a SHA-256 known-vector unit test.
 
 **The timings below were measured on 0.4.0, before 0.5.0 moved the SQL check to PostgreSQL's own parser. SQL checks on 0.5.x are several times slower than these figures, so neither the SQL timings nor the comparison with Python describes the current release. They have not yet been re-measured on an idle machine.**
 
@@ -150,6 +150,10 @@ It never executes the tool it evaluates and does not sit in the request path. Se
 - It validates SQL *syntax and referenced relations*, not row-level permissions or query cost. Keep database credentials least-privileged as well: a read-only role that can execute only the functions it needs.
 - Only the PostgreSQL dialect is parsed. A statement that fails to parse is denied.
 - It does not detect prompt injection in natural language.
+
+## Security
+
+Report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md).
 
 ## Author
 
